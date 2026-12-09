@@ -10,7 +10,7 @@ const FILE_LIMIT = 30 * 1024 * 1024;
 const MAX_FILES = 10;
 const MAX_ENTRIES = 2;
 const MAX_CONTACT_EMAILS = 5;
-const DEFAULT_DEADLINE = '2027-12-07';
+const DEFAULT_DEADLINE = '2026-12-07';
 const FILE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'ppt', 'pptx', 'doc', 'docx', 'xls', 'xlsx', 'hwp', 'hwpx', 'zip', 'txt', 'md', 'csv', 'mp4', 'mov', 'webm'];
 const PHASES = {
   open: { label: '접수 중', badge: 'badge--open' },

@@ -7,7 +7,7 @@ export const FESTA_FILE_BYTES = 30 * 1024 * 1024;
 export const FESTA_FILE_COUNT = 10;
 export const FESTA_ENTRY_COUNT = 2;
 export const FESTA_CONTACT_EMAIL_COUNT = 5;
-export const FESTA_DEFAULT_DEADLINE = '2027-12-07';
+export const FESTA_DEFAULT_DEADLINE = '2026-12-07';
 export const FESTA_FILE_EXTENSIONS = new Set([
   'jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'ppt', 'pptx', 'doc', 'docx',
   'xls', 'xlsx', 'hwp', 'hwpx', 'zip', 'txt', 'md', 'csv', 'mp4', 'mov', 'webm',

@@ -124,7 +124,7 @@ try {
   const openDeadline = `${new Date().getUTCFullYear() + 2}-12-07`;
   await step('관리자가 기본 접수기한을 확인하고 변경하면 회원 화면에도 한국 시간으로 안내', async () => {
     await admin.goto(`${origin}/#/admin/festa`);
-    assert.equal(await admin.getByTestId('festa-deadline-input').inputValue(), '2027-12-07');
+    assert.equal(await admin.getByTestId('festa-deadline-input').inputValue(), '2026-12-07');
     await setDeadline(admin, openDeadline);
     await festa(alice);
     const notice = alice.getByTestId('festa-deadline');

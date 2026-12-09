@@ -116,7 +116,7 @@ await test('최초 접수 상태와 빈 내 작품', async () => {
   assert.equal(state.phase, 'open');
   assert.equal(state.mine, null);
   assert.deepEqual(state.myEntries, []);
-  assert.equal(state.deadline, '2027-12-07');
+  assert.equal(state.deadline, '2026-12-07');
   assert.equal(state.deadlinePassed, false);
   assert.deepEqual(state.entries, []);
   assert.equal(state.email, 'festa@example.com');
@@ -436,7 +436,7 @@ await test('기존 한 작품을 보존하고 명시적 신규 접수로 두 작
   delete oldState.deadline;
   await localEnv.BUCKET.put('data/festa.json', JSON.stringify(oldState));
   const before = await (await localEnv.BUCKET.get('data/festa.json')).text();
-  assert.equal((await get(owner)).deadline, '2027-12-07', 'old state gets default deadline');
+  assert.equal((await get(owner)).deadline, '2026-12-07', 'old state gets default deadline');
   assert.equal(await (await localEnv.BUCKET.get('data/festa.json')).text(), before, 'GET does not overwrite old state');
   const cachedEdit = await post(owner, '/festa/entry', entry({ title: '이전 화면에서 수정' }));
   assert.equal(cachedEdit.status, 200);
@@ -516,13 +516,13 @@ await test('마감일은 관리자만 실제 달력 날짜로 변경하고 잘�
   for (const deadline of ['', null, 20271207, '2027-2-07', '2027-02-29', '2027-04-31', '2027-13-01', '2027-12-07T23:59:59+09:00']) {
     assert.equal((await post(boss, '/festa/deadline', { deadline })).status, 400, String(deadline));
   }
-  assert.equal((await get(owner)).deadline, '2027-12-07');
+  assert.equal((await get(owner)).deadline, '2026-12-07');
   const leap = await post(boss, '/festa/deadline', { deadline: '2028-02-29' });
   assert.equal(leap.status, 200);
   assert.deepEqual(leap.data, { deadline: '2028-02-29', deadlinePassed: false });
 });
 await test('한국 마감일 23:59:59.999까지 접수하고 자정부터 차단하며 수동 마감 전 연장 가능', async () => {
-  let now = Date.parse('2027-12-07T14:59:59.999Z');
+  let now = Date.parse('2026-12-07T14:59:59.999Z');
   Date.now = () => now;
   try {
     const { owner, other, boss } = await isolatedFixture('deadline-boundary');
@@ -531,7 +531,7 @@ await test('한국 마감일 23:59:59.999까지 접수하고 자정부터 차단
     assert.equal(saved.status, 200, saved.data?.message);
     const uploadBefore = await upload(owner);
     assert.equal(uploadBefore.status, 200);
-    now = Date.parse('2027-12-07T15:00:00Z');
+    now = Date.parse('2026-12-07T15:00:00Z');
     const expired = await get(owner);
     assert.equal(expired.deadlinePassed, true);
     assert.equal(expired.phase, 'open', 'calendar expiry does not start publication/judging');
@@ -542,13 +542,13 @@ await test('한국 마감일 23:59:59.999까지 접수하고 자정부터 차단
     }
     assert.equal((await post(owner, '/festa/entry', entry({ id: saved.data.entry.id }))).status, 409);
     assert.equal((await owner(filePath(uploadBefore.data.file))).status, 200, 'existing private files remain readable');
-    assert.equal((await post(boss, '/festa/deadline', { deadline: '2027-12-08' })).status, 200);
+    assert.equal((await post(boss, '/festa/deadline', { deadline: '2026-12-08' })).status, 200);
     assert.equal((await get(owner)).deadlinePassed, false);
     assert.equal((await post(owner, '/festa/entry', entry({ id: null, title: '연장 후 두 번째 작품' }))).status, 200);
     assert.equal((await upload(owner)).status, 200);
-    assert.equal((await post(boss, '/festa/deadline', { deadline: '2027-12-07' })).status, 200, 'admin may shorten before manual close');
+    assert.equal((await post(boss, '/festa/deadline', { deadline: '2026-12-07' })).status, 200, 'admin may shorten before manual close');
     assert.equal((await post(boss, '/festa/phase', { phase: 'closed' })).status, 200);
-    assert.equal((await post(boss, '/festa/deadline', { deadline: '2027-12-09' })).status, 409);
+    assert.equal((await post(boss, '/festa/deadline', { deadline: '2026-12-09' })).status, 409);
     assert.equal((await post(other, '/festa/score', { entryId: saved.data.entry.id, scores: [40, 30, 20, 10] })).status, 403);
   } finally { Date.now = fixtureNow; }
 });

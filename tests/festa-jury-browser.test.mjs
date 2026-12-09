@@ -52,6 +52,8 @@ try {
   const admin = await adminContext.newPage();
   admin.setDefaultTimeout(10000);
   admin.on('pageerror', (error) => errors.push(error.message));
+  const openDeadline = await adminContext.request.post(`${origin}/api/festa/deadline`, { data: { deadline: `${new Date().getUTCFullYear() + 2}-12-07` } });
+  assert.equal(openDeadline.status(), 200, await openDeadline.text());
   const entries = [];
   let foreignFile;
   for (let i = 0; i < 7; i += 1) {
