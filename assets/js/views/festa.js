@@ -373,7 +373,7 @@ export async function festaView(mount) {
         <div class="festa-stack" data-testid="festa-my-entries">${receipts.length ? receipts.join('') : `<section class="card"><p class="notice notice--info">${canCreate ? '아직 제출한 작품이 없습니다. 아래에서 첫 작품을 접수해 주세요.' : entryBlocked ? '현재 계정으로 확인할 수 있는 접수증이 없습니다.' : '접수한 작품이 없습니다. 현재는 접수가 마감되었습니다.'}</p></section>`}</div>
       </section><div data-festa-editor-host></div>
       ${rubricHtml()}
-      ${state.awardsPublished ? '<a class="btn btn--festa" href="#/festa/results">🏆 시상식 보기</a>' : '<p class="field__hint">1차는 기관별 심사위원이 개인 코드로 평가합니다. 본선 경연은 상단 [본선 경연 심사하기]에서 본선 심사 코드(숫자 6자리)로 입장해 발표 순서대로 심사합니다.</p>'}`;
+      ${state.awardsPublished ? '<a class="btn btn--festa" href="#/festa/results">🏆 시상식 보기</a>' : '<p class="field__hint">1차는 기관별 심사위원이 개인 코드로 평가합니다. 본선 경연은 평가가 시작되면 상단 [본선 경연 심사하기]에서 가입 회원 누구나 발표 순서대로 심사합니다(본선 참가자 제외).</p>'}`;
     const host = root.querySelector('[data-festa-editor-host]');
     const rememberDraft = () => { if (activeEditor && activeKey) drafts.set(activeKey, activeEditor.snapshot()); };
     const openEditor = (entry, focus = true) => {

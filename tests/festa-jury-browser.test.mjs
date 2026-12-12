@@ -331,12 +331,12 @@ try {
   });
   await step('본선 단계는 6명 작품 조건을 안내하고 부족한 대상의 시작을 차단', async () => {
     await admin.locator('[data-panel=final]').click();
-    await admin.locator('[data-jury-status=open]').waitFor();
+    await admin.getByTestId('final-start').waitFor();
     const roster = admin.getByTestId('jury-roster-form');
     for (const entry of entries.slice(0, 3)) await roster.locator(`[name=entryId][value="${entry.id}"]`).check();
     await apiClick(admin, 'panel', () => admin.getByTestId('jury-roster-save').click());
-    await admin.locator('[data-jury-status=open]').click();
-    await admin.locator('[data-panel-status]').getByText('최종 심사는 정확히 6개 작품으로 진행합니다.').waitFor();
+    await admin.getByTestId('final-start').click();
+    await admin.locator('[data-final-control-status]').getByText('최종 심사는 정확히 6개 작품으로 진행합니다.').waitFor();
     assert.equal(await admin.locator('.modal').count(), 0);
   });
   await step('이전 개별 코드의 재발급 안내와 서부·본선 공용 주소 입장·패널별 종료', async () => {
@@ -395,9 +395,11 @@ try {
     // 본선 대상은 예선 결과 순으로 보이고 발표 순서를 입력할 수 있습니다.
     assert.equal(await admin.locator('[data-order-for]').count() > 0, true);
     assert.equal(await admin.getByTestId('final-presentation-order').locator('li').count(), 6);
-    await admin.getByTestId('final-code-input').fill('246810');
-    await apiClick(admin, 'final-code', () => admin.getByTestId('final-code-save').click());
-    await admin.getByTestId('final-code-state').getByText('코드가 설정되어 있습니다').waitFor();
+    assert.equal(await admin.getByTestId('final-code-input').count(), 0, '접속 코드 없음');
+    await admin.getByTestId('final-readiness').waitFor();
+    assert.equal(await admin.getByTestId('final-readiness').locator('tbody tr').count(), 6);
+    assert.equal(await admin.getByTestId('final-close').count(), 1);
+    assert.equal(await admin.getByTestId('final-reset').count(), 1);
     const memberContext = await browser.newContext({ viewport: { width: 375, height: 800 } });
     const memberPage = await memberContext.newPage();
     memberPage.on('pageerror', (error) => errors.push(error.message));
@@ -406,12 +408,6 @@ try {
     setNextGoogleUser({ email: 'final-learner@example.com', name: '본선 참여 회원' });
     await memberPage.locator('#googleLoginBtn').waitFor();
     await memberPage.locator('#googleLoginBtn').click();
-    await memberPage.getByTestId('final-code-screen').waitFor();
-    await memberPage.getByTestId('final-code-entry').fill('111111');
-    await memberPage.locator('[data-testid=final-code-form] button').click();
-    await memberPage.locator('[data-final-unlock-status].notice--err').waitFor();
-    await memberPage.getByTestId('final-code-entry').fill('246810');
-    await apiClick(memberPage, 'member-final/unlock', () => memberPage.locator('[data-testid=final-code-form] button').click());
     // 목록: 발표 순서대로 제목·서비스 링크·[평가하기]
     await memberPage.getByTestId('final-entry-list').waitFor();
     assert.ok(memberPage.url().endsWith('#/festa/jury/final'));
@@ -450,7 +446,7 @@ try {
     assert.ok(privateSession.entries.every((entry) => !('average' in entry) && !('email' in entry.author)));
     const earlyClose = await adminContext.request.post(`${origin}/api/festa/jury/status`, {data:{panel:'final',status:'closed'}});
     assert.equal(earlyClose.status(), 409);
-    await admin.locator('[data-jury-refresh]').click();
+    await admin.locator('[data-jury-refresh-final]').click();
     await admin.getByTestId('jury-member-participants').getByText('본선 참여 회원', {exact:true}).waitFor();
     const ownContext = await browser.newContext();
     await contextGoogleLogin(ownContext, { origin, setNextGoogleUser, email: 'entrant0@example.com', name: '출품자 1', institution: '행정안전부' });
@@ -474,12 +470,26 @@ try {
     await admin.getByTestId('final-ranking-timestamp').waitFor();
     await admin.getByTestId('final-tally-ranking').waitFor();
     await admin.goto(`${origin}/#/admin/festa/jury?panel=final`);
-    await admin.locator('[data-jury-status=closed]').waitFor();
-    await confirmStage(admin, 'closed');
+    await apiClick(admin, 'status', async () => {
+      await admin.getByTestId('final-close').click();
+      await admin.locator('.modal [data-ok]').click();
+    });
     await admin.getByTestId('jury-results-link').waitFor();
     await memberPage.getByTestId('member-final-refresh').click();
     await memberPage.getByTestId('juror-closed').waitFor();
     assert.equal((await memberContext.request.get(fileUrl)).status(), 409);
+    // 평가 초기화: 점수가 지워지고 준비 상태로 돌아가 [평가 시작]이 다시 보입니다.
+    await apiClick(admin, 'final-reset', async () => {
+      await admin.getByTestId('final-reset').click();
+      await admin.locator('.modal [data-ok]').click();
+    });
+    await admin.getByTestId('final-start').waitFor();
+    assert.ok((await admin.getByTestId('jury-member-participants').innerText()).includes('아직 평가를 저장한 심사위원이 없습니다'));
+    await apiClick(admin, 'status', async () => {
+      await admin.getByTestId('final-start').click();
+      await admin.locator('.modal [data-ok]').click();
+    });
+    await admin.getByTestId('final-close').waitFor();
     await memberContext.close();
   });
   await step('브라우저 예외가 없음', () => assert.deepEqual(errors, []));

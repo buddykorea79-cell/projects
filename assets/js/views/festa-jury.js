@@ -190,7 +190,7 @@ function scoreTable(panel, entries, mode = 'converted') {
 
 function judgesHtml(panel) {
   const url = panelUrl(panel.key);
-  if (panel.key === 'final') return `<section class="card fj-stack" data-testid="jury-member-setup"><h3>2. 본선 심사 코드 (숫자 6자리)</h3><p>심사위원은 로그인 후 상단 <strong>바이브 코딩 페스타</strong> 메뉴의 <strong>[본선 경연 심사하기]</strong> 버튼을 누르고, 여기서 정한 6자리 코드를 입력하면 발표 순서대로 한 작품씩 심사합니다. 본선 경연 참가자(본선 6작품 제출자)는 심사에서 제외됩니다. 여러 명의 점수는 작품별 평균으로 계산됩니다.</p><form class="fj-secret" data-final-code-form><div class="fj-pin-row"><label class="field"><span class="field__label">본선 심사 코드</span><input class="input" type="text" name="pin" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="off" required placeholder="예: 240615" data-testid="final-code-input" ${panel.status === 'closed' ? 'disabled' : ''} /></label><button class="btn btn--primary" type="submit" data-testid="final-code-save" ${panel.status === 'closed' ? 'disabled' : ''}>${panel.hasAccessCode ? '코드 변경' : '코드 저장'}</button></div><p class="field__hint" data-testid="final-code-state">${panel.hasAccessCode ? `✓ 코드가 설정되어 있습니다 (${esc(fmtDate(panel.accessCodeUpdatedAt, true))}). 보안을 위해 코드는 다시 표시하지 않습니다. 잊으셨다면 새 코드로 변경하세요. 변경하면 이미 입장한 심사위원도 새 코드로 다시 입장해야 합니다.` : '아직 코드가 없습니다. 코드를 저장해야 본선 평가를 시작할 수 있습니다.'}</p><p data-final-code-status role="status" aria-live="polite"></p></form><h4>평가 참여 현황 · ${(panel.participants || []).length}명</h4><p class="field__hint">각 작품에 1건 이상 평가가 저장되면 운영자가 마감할 수 있습니다.</p><div class="fj-stack" data-testid="jury-member-participants">${(panel.participants || []).length ? panel.participants.map((person) => `<div class="fj-head"><div><strong>${esc(person.name)}</strong><p class="field__hint">${esc(person.email)}</p></div><span class="festa-total">${esc(person.scoredCount)} / ${esc(person.eligibleCount)}건 평가</span></div>`).join('') : '<p class="fj-note">아직 평가를 저장한 심사위원이 없습니다.</p>'}</div></section>`;
+  if (panel.key === 'final') return `<section class="card fj-stack" data-testid="jury-member-setup"><h3>2. 본선 심사 참여 방법</h3><p>사이트에 가입한 회원은 관리자가 <strong>[평가 시작]</strong>을 누르면 상단 <strong>바이브 코딩 페스타</strong> 메뉴의 <strong>[본선 경연 심사하기]</strong>에서 바로 평가할 수 있습니다. 별도 접속 코드는 없습니다. 본선 경연 참가자(본선 6작품 제출자)는 심사에서 제외되며, 여러 명의 점수는 작품별 평균으로 계산됩니다.</p><h4>평가 참여 현황 · ${(panel.participants || []).length}명</h4><p class="field__hint">각 작품에 1건 이상 평가가 저장되면 운영자가 평가를 종료할 수 있습니다.</p><div class="fj-stack" data-testid="jury-member-participants">${(panel.participants || []).length ? panel.participants.map((person) => `<div class="fj-head"><div><strong>${esc(person.name)}</strong><p class="field__hint">${esc(person.email)}</p></div><span class="festa-total">${esc(person.scoredCount)} / ${esc(person.eligibleCount)}건 평가</span></div>`).join('') : '<p class="fj-note">아직 평가를 저장한 심사위원이 없습니다.</p>'}</div></section>`;
   const defaultOrg = PANELS[panel.key].institution;
   return `<section class="card fj-stack" aria-labelledby="juryJudgesTitle"><div><h3 id="juryJudgesTitle">2. 심사위원 등록 · 기관 선택 · 이메일 로그인 및 개인 코드</h3><p class="field__hint">심사위원 등록 시 선택한 기관명(행정안전부 / 한국서부발전)에 따라, 심사위원이 이메일로 로그인했을 때 <strong>해당 기관 심사하기 버튼만</strong> 표시됩니다. (비회원 심사위원은 공용 주소 + 6자리 개인 코드로도 입장 가능합니다.)</p></div><div class="fj-secret"><label class="field"><span class="field__label">${esc(PANELS[panel.key].label)} 공용 심사 주소</span><input class="input" value="${attr(url)}" readonly data-testid="jury-panel-url" /></label><div class="fj-actions" style="margin-top:var(--space-2)"><button type="button" class="btn btn--primary btn--sm" data-copy-panel>공용 주소 복사</button><a class="btn btn--outline btn--sm" href="#/festa/prelim/${attr(panel.key)}" data-testid="admin-preview-prelim">${esc(PANELS[panel.key].institution)} 심사 화면 테스트</a></div><p class="field__hint">개인 코드를 발급하거나 재발급해도 이 주소는 바뀌지 않습니다.</p><p data-copy-status role="status" aria-live="polite"></p></div>${panel.status === 'draft' ? `<form data-testid="jury-add-judge-form"><div class="fj-form-grid fj-form-grid--3"><label class="field"><span class="field__label">기관명 <span class="field__req">*</span></span><select class="select" name="institution" required data-testid="jury-judge-institution">${INSTITUTIONS.map((org) => `<option value="${org}" ${org === defaultOrg ? 'selected' : ''}>${org}</option>`).join('')}</select></label><label class="field"><span class="field__label">심사위원 이름 <span class="field__req">*</span></span><input class="input" name="name" maxlength="60" required /></label><label class="field"><span class="field__label">심사위원 이메일 <span class="field__req">*</span></span><input class="input" name="email" type="email" maxlength="254" required /></label></div><button class="btn btn--primary" type="submit">심사위원 추가</button><p data-add-judge-status role="status" aria-live="polite" style="margin-top:var(--space-3)"></p></form>` : '<p class="fj-note">평가를 시작한 뒤에는 심사위원을 추가할 수 없습니다.</p>'}<div class="fj-stack" data-testid="jury-judges">${panel.judges.length ? panel.judges.map((judge) => {
     const mailto = invitationMailto(judge, panel, url);
@@ -202,6 +202,18 @@ function judgesHtml(panel) {
       ${judge.hasInvite && !judge.revoked && panel.status !== 'closed' ? `<button type="button" class="btn btn--danger btn--sm" data-revoke-judge="${attr(judge.id)}">이 심사위원의 접근 해제</button>` : ''}
     </article>`;
   }).join('') : '<p class="notice notice--info">등록된 심사위원이 없습니다.</p>'}</div></section>`;
+}
+
+function finalReadinessHtml(panel) {
+  const rows = Array.isArray(panel.readiness) ? panel.readiness : [];
+  if (!rows.length) return '<p class="fj-note">본선 대상 작품을 먼저 저장해 주세요.</p>';
+  const blocked = rows.filter((row) => !row.ok).length;
+  return `<div class="fj-table-wrap"><table class="fj-table" data-testid="final-readiness"><caption>작품별 평가 가능 점검 · ${blocked ? `<strong style="color:#b42318">${blocked}건 확인 필요</strong>` : '모두 평가 가능'}</caption><thead><tr><th>발표</th><th>작품</th><th>점검 결과</th></tr></thead><tbody>${rows.map((row) => `<tr data-readiness="${attr(row.entryId)}"><td>${esc(row.order)}번</td><td>${esc(row.title || row.entryId)}${row.ok && !row.hasService ? `<br><span class="field__hint">${row.localOnly ? '로컬 실행 작품 · ' : ''}서비스 링크 없음(GitHub·첨부로 평가)</span>` : ''}</td><td>${row.ok ? '<span class="badge badge--open">✓ 평가 가능</span>' : `<span class="badge badge--closed">✗ 평가 불가</span><br><span class="field__hint">${row.issues.map(esc).join(' ')}</span>`}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function finalControlHtml(panel) {
+  const hasScores = (panel.scores || []).length > 0 || (panel.participants || []).length > 0;
+  return `<section class="card fj-stack" data-testid="final-control"><div class="fj-head"><div><h3>3. 본선 평가 운영</h3><p class="field__hint">[평가 시작]을 누르면 작품별로 평가 가능 여부를 다시 점검한 뒤, 모두 통과하면 가입 회원이 평가할 수 있습니다. [평가 종료]는 각 작품에 평가가 1건 이상 있어야 합니다. [평가 초기화]는 저장된 본선 점수를 모두 지우고 준비 상태로 되돌립니다(대상 작품·발표 순서는 유지).</p></div>${badge(panel.status)}</div>${finalReadinessHtml(panel)}<div class="fj-actions fj-final-control">${panel.status === 'draft' ? `<button class="btn btn--primary" data-final-action="open" data-testid="final-start">▶ 평가 시작</button>` : ''}${panel.status === 'open' ? '<button class="btn btn--primary" data-final-action="closed" data-testid="final-close">■ 평가 종료</button>' : ''}${panel.status === 'closed' ? '<a class="btn btn--outline" href="#/festa/results" data-testid="jury-results-link">공개 발표 화면</a><a class="btn btn--outline" href="#/admin/festa/awards">수상 결과 관리·동점 확정</a>' : ''}${panel.status !== 'draft' || hasScores ? '<button class="btn btn--danger" data-final-action="reset" data-testid="final-reset">↺ 평가 초기화</button>' : ''}<button class="btn btn--quiet" data-jury-refresh-final>진행 현황 새로고침</button></div><p data-final-control-status role="status" aria-live="polite"></p></section>`;
 }
 
 export async function festaJuryAdminView(mount, _params, query) {
@@ -216,7 +228,7 @@ export async function festaJuryAdminView(mount, _params, query) {
     data.panels = Object.keys(PANELS).map((key) => ({ key, label: PANELS[key].label, status: 'draft', entryIds: [], judges: [], results: [], scores: [], ...(data.panels || []).find((panel) => panel.key === key) }));
     const panel = data.panels.find((item) => item.key === selectedPanel);
     if (!root.isConnected) return;
-    root.innerHTML = `${institutionHtml(data)}<div class="fj-tabs" role="tablist" aria-label="평가 단계">${data.panels.map((item) => `<button class="btn btn--outline" role="tab" aria-selected="${item.key === selectedPanel}" data-panel="${item.key}">${esc(PANELS[item.key].label)}</button>`).join('')}</div><div class="fj-head"><div><h2 class="page-title" style="font-size:2.4rem">${esc(PANELS[panel.key].label)}</h2><p class="field__hint">단계별 대상과 평가 점수는 각각 관리됩니다.</p></div>${badge(panel.status)}</div>${rosterHtml(panel, data.entries, data.panels)}${judgesHtml(panel)}<section class="card fj-stack"><div><h3>3. 평가 시작·마감</h3><p class="field__hint">${panel.key === 'final' ? '본선 대상 6작품과 발표 순서, 본선 심사 코드를 저장하면 평가를 시작할 수 있습니다. 각 작품에 평가가 1건 이상 있으면 마감할 수 있습니다.' : '페스타 접수를 수동으로 마감한 뒤 평가를 시작할 수 있습니다. 사이트 가입 이메일 또는 유효한 개인 코드가 필요합니다. 시작하면 대상·심사위원 구성이 확정되고, 모든 심사위원이 담당 작품의 점수를 저장해야 이 단계를 마감할 수 있습니다.'}</p></div><div class="fj-actions">${panel.status === 'draft' ? '<button class="btn btn--primary" data-jury-status="open">이 단계 평가 시작</button>' : panel.status === 'open' ? '<button class="btn btn--outline" data-jury-status="closed">이 단계 평가 마감</button>' : `<p class="notice notice--info">이 단계 평가가 마감되었습니다.</p>${panel.key === 'final' ? '<a class="btn btn--primary" href="#/festa/results" data-testid="jury-results-link">공개 발표 화면</a><a class="btn btn--outline" href="#/admin/festa/awards">수상 결과 관리·동점 확정</a>' : ''}`}<button class="btn btn--quiet" data-jury-refresh>진행 현황 새로고침</button></div><p data-panel-status role="status" aria-live="polite"></p></section><section class="card fj-stack"><h3>관리자 전용 평가 결과</h3><p class="fj-note">심사위원 화면에는 다른 심사위원의 점수와 평균이 표시되지 않습니다. 예선 1~10점 원점수는 심사기준(40·30·20·10) 환산점수로 자동 변환·비교할 수 있습니다.</p>${scoreTable(panel, data.entries, adminScoreMode)}<div class="fj-table-wrap"><table class="fj-table" data-testid="jury-admin-results"><caption>작품별 집계 (환산점수 기준 · 총 100점)</caption><thead><tr><th>순위</th><th>작품</th><th>제출자</th><th>저장된 평가</th><th>평균 / 100점</th></tr></thead><tbody>${[...panel.entryIds].map((id) => {
+    root.innerHTML = `${institutionHtml(data)}<div class="fj-tabs" role="tablist" aria-label="평가 단계">${data.panels.map((item) => `<button class="btn btn--outline" role="tab" aria-selected="${item.key === selectedPanel}" data-panel="${item.key}">${esc(PANELS[item.key].label)}</button>`).join('')}</div><div class="fj-head"><div><h2 class="page-title" style="font-size:2.4rem">${esc(PANELS[panel.key].label)}</h2><p class="field__hint">단계별 대상과 평가 점수는 각각 관리됩니다.</p></div>${badge(panel.status)}</div>${rosterHtml(panel, data.entries, data.panels)}${judgesHtml(panel)}${panel.key === 'final' ? finalControlHtml(panel, data.entries) : `<section class="card fj-stack"><div><h3>3. 평가 시작·마감</h3><p class="field__hint">${panel.key === 'final' ? '본선 대상 6작품과 발표 순서, 본선 심사 코드를 저장하면 평가를 시작할 수 있습니다. 각 작품에 평가가 1건 이상 있으면 마감할 수 있습니다.' : '페스타 접수를 수동으로 마감한 뒤 평가를 시작할 수 있습니다. 사이트 가입 이메일 또는 유효한 개인 코드가 필요합니다. 시작하면 대상·심사위원 구성이 확정되고, 모든 심사위원이 담당 작품의 점수를 저장해야 이 단계를 마감할 수 있습니다.'}</p></div><div class="fj-actions">${panel.status === 'draft' ? '<button class="btn btn--primary" data-jury-status="open">이 단계 평가 시작</button>' : panel.status === 'open' ? '<button class="btn btn--outline" data-jury-status="closed">이 단계 평가 마감</button>' : `<p class="notice notice--info">이 단계 평가가 마감되었습니다.</p>${panel.key === 'final' ? '<a class="btn btn--primary" href="#/festa/results" data-testid="jury-results-link">공개 발표 화면</a><a class="btn btn--outline" href="#/admin/festa/awards">수상 결과 관리·동점 확정</a>' : ''}`}<button class="btn btn--quiet" data-jury-refresh>진행 현황 새로고침</button></div><p data-panel-status role="status" aria-live="polite"></p></section>`}<section class="card fj-stack"><h3>관리자 전용 평가 결과</h3><p class="fj-note">심사위원 화면에는 다른 심사위원의 점수와 평균이 표시되지 않습니다. 예선 1~10점 원점수는 심사기준(40·30·20·10) 환산점수로 자동 변환·비교할 수 있습니다.</p>${scoreTable(panel, data.entries, adminScoreMode)}<div class="fj-table-wrap"><table class="fj-table" data-testid="jury-admin-results"><caption>작품별 집계 (환산점수 기준 · 총 100점)</caption><thead><tr><th>순위</th><th>작품</th><th>제출자</th><th>저장된 평가</th><th>평균 / 100점</th></tr></thead><tbody>${[...panel.entryIds].map((id) => {
       const entry = data.entries.find((item) => item.id === id);
       const result = panel.results.find((item) => item.entryId === id);
       return { id, entry, result, avg: typeof result?.average === 'number' && Number.isFinite(result.average) ? result.average : null };
@@ -238,7 +250,7 @@ export async function festaJuryAdminView(mount, _params, query) {
         button.disabled = false;
       }
     }));
-    root.querySelector('[data-jury-refresh]').addEventListener('click', () => refresh().catch((error) => toastErr(error.message)));
+    root.querySelector('[data-jury-refresh]')?.addEventListener('click', () => refresh().catch((error) => toastErr(error.message)));
     root.querySelectorAll('[data-institution-entry]').forEach((form) => form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!form.reportValidity()) return;
@@ -274,7 +286,7 @@ export async function festaJuryAdminView(mount, _params, query) {
     const updateCount = () => {
       const ids = chosenIds();
       roster.querySelector('[data-testid="jury-roster-count"]').textContent = `선택 ${ids.length}${isFinal ? ' / 6' : ''}작품${isDirty() ? ' · 변경 사항을 저장해 주세요.' : ''}`;
-      const button = root.querySelector('[data-jury-status="open"]');
+      const button = root.querySelector('[data-jury-status="open"], [data-final-action="open"]');
       if (button) button.disabled = isDirty();
     };
     roster.addEventListener('change', (event) => {
@@ -305,20 +317,36 @@ export async function festaJuryAdminView(mount, _params, query) {
       try { await jury('panel', { panel: panel.key, entryIds: ids }); await refresh(); toastOk(isFinal ? '본선 대상 작품과 발표 순서를 저장했습니다.' : '평가 대상을 저장했습니다.'); }
       catch (error) { statusText(status, error.message, true); button.disabled = false; }
     });
-    const codeForm = root.querySelector('[data-final-code-form]');
-    codeForm?.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (!codeForm.reportValidity()) return;
-      const button = codeForm.querySelector('button');
-      const status = codeForm.querySelector('[data-final-code-status]');
-      const pin = codeForm.elements.pin.value.trim();
+    root.querySelector('[data-jury-refresh-final]')?.addEventListener('click', () => refresh().catch((error) => toastErr(error.message)));
+    root.querySelectorAll('[data-final-action]').forEach((button) => button.addEventListener('click', async () => {
+      const action = button.dataset.finalAction;
+      const status = root.querySelector('[data-final-control-status]');
       if (button.disabled) return;
-      if (!/^[0-9]{6}$/.test(pin)) { statusText(status, '숫자 6자리를 입력해 주세요.', true); return; }
-      if (panel.hasAccessCode && !await confirmModal({ title: '본선 심사 코드를 바꿀까요?', body: '이전 코드로 입장한 심사위원은 새 코드로 다시 입장해야 합니다. 저장된 점수는 그대로 유지됩니다.', confirmLabel: '코드 변경' })) return;
+      if (action === 'open') {
+        if (isDirty()) { statusText(status, '대상 작품·발표 순서 변경 사항을 먼저 저장해 주세요.', true); return; }
+        const issue = rosterIssue('final', panel.entryIds, data.entries, true);
+        if (issue) { statusText(status, issue, true); return; }
+        const blocked = (panel.readiness || []).filter((row) => !row.ok);
+        if (blocked.length) { statusText(status, `평가할 수 없는 작품이 ${blocked.length}건 있습니다. 위 점검 결과를 확인해 주세요.`, true); return; }
+      }
+      const text = {
+        open: { title: '본선 평가를 시작할까요?', body: '작품별 평가 가능 여부를 다시 점검한 뒤 시작합니다. 시작하면 가입 회원이 [본선 경연 심사하기]에서 평가할 수 있고, 대상 작품은 바꿀 수 없습니다(발표 순서는 변경 가능).', confirmLabel: '평가 시작' },
+        closed: { title: '본선 평가를 종료할까요?', body: '심사위원 평가가 종료됩니다. 순위가 확정되면 발표 화면이 바로 열립니다. 수상 구분이 바뀌는 완전동점은 관리자가 순서를 정한 뒤 발표됩니다.', confirmLabel: '평가 종료' },
+        reset: { title: '본선 평가를 초기화할까요?', body: '저장된 본선 점수와 참여 기록이 모두 지워지고 준비 상태로 돌아갑니다. 공개된 수상 결과가 있으면 함께 내려갑니다. 대상 작품과 발표 순서는 유지됩니다. 되돌릴 수 없습니다.', confirmLabel: '평가 초기화', danger: true },
+      }[action];
+      if (!await confirmModal(text)) return;
       button.disabled = true;
-      try { await jury('final-code', { pin }); await refresh(); toastOk('본선 심사 코드를 저장했습니다. 심사위원에게 코드를 안내해 주세요.'); }
-      catch (error) { statusText(status, error.message, true); button.disabled = false; }
-    });
+      try {
+        if (action === 'reset') await jury('final-reset', { confirm: true });
+        else await jury('status', { panel: 'final', status: action });
+        await refresh();
+        toastOk(action === 'open' ? '본선 평가를 시작했습니다.' : action === 'closed' ? '본선 평가를 종료했습니다.' : '본선 평가를 초기화했습니다.');
+      } catch (error) {
+        statusText(status, error.message, true);
+        button.disabled = false;
+        if (action === 'open') refresh().then(() => statusText(root.querySelector('[data-final-control-status]'), error.message, true)).catch(() => {});
+      }
+    }));
     const add = root.querySelector('[data-testid="jury-add-judge-form"]');
     add?.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -395,7 +423,7 @@ export async function festaJuryAdminView(mount, _params, query) {
       const button = event.currentTarget;
       const next = button.dataset.juryStatus;
       const status = root.querySelector('[data-panel-status]');
-      const issue = next === 'open' ? (rosterIssue(panel.key, panel.entryIds, data.entries, true) || (panel.key === 'final' && !panel.hasAccessCode ? '본선 심사 코드(숫자 6자리)를 먼저 저장해 주세요.' : '')) : '';
+      const issue = next === 'open' ? rosterIssue(panel.key, panel.entryIds, data.entries, true) : '';
       if (issue) { statusText(status, issue, true); return; }
       if (!await confirmModal({ title: next === 'open' ? '이 단계 평가를 시작할까요?' : '이 단계 평가를 마감할까요?', body: next === 'open' ? panel.key === 'final' ? '본선 대상 6작품이 확정됩니다. 본선 심사 코드를 입력한 심사위원이 발표 순서대로 평가할 수 있으며, 본선 경연 참가자는 제외됩니다.' : '평가 대상과 심사위원 구성이 확정됩니다. 등록된 심사위원이 블라인드로 작품과 첨부를 보고 점수를 저장할 수 있습니다.' : panel.key === 'final' ? '심사위원 평가가 종료되고, 순위가 확정되면 발표 주소가 즉시 열립니다. 수상 구분이 바뀌는 완전동점은 관리자가 순서를 확정한 후 발표됩니다.' : '심사위원의 평가와 첨부 접근이 종료됩니다. 저장된 점수는 관리자 결과에 남습니다.', confirmLabel: next === 'open' ? '평가 시작' : '평가 마감' })) return;
       button.disabled = true;
@@ -1160,7 +1188,7 @@ export async function festaJurorView(mount, { invite, memberMode = false, runId 
   const memberBase = runId ? `/festa/rehearsal/${encodeURIComponent(runId)}/jury` : '/festa/jury';
   const returnPath = runId ? `/festa/rehearsal/${encodeURIComponent(runId)}/final` : '/festa/jury/final';
   const showMemberLogin = (note = '') => {
-    root.innerHTML = `<section class="card wrap--narrow fj-unlock" data-testid="member-final-login"><p class="fj-note">${runId ? '연습 전용 · ' : ''}말하는 대로, 바이브 코딩 페스타</p><h2 class="page-title">본선 경연 심사하기</h2><p class="page-sub">Google 계정으로 로그인한 뒤 본선 심사 코드(숫자 6자리)를 입력하면 심사할 수 있습니다.</p>${note ? `<p class="notice notice--info">${esc(note)}</p>` : ''}<div class="fj-actions" style="margin-top:var(--space-4)"><a class="btn btn--primary" data-testid="member-final-login-link" href="#/login?next=${attr(encodeURIComponent(returnPath))}">Google 로그인하고 평가하기</a></div></section>`;
+    root.innerHTML = `<section class="card wrap--narrow fj-unlock" data-testid="member-final-login"><p class="fj-note">${runId ? '연습 전용 · ' : ''}말하는 대로, 바이브 코딩 페스타</p><h2 class="page-title">본선 경연 심사하기</h2><p class="page-sub">사이트에 가입한 Google 계정으로 로그인하면 본선 평가에 참여할 수 있습니다.</p>${note ? `<p class="notice notice--info">${esc(note)}</p>` : ''}<div class="fj-actions" style="margin-top:var(--space-4)"><a class="btn btn--primary" data-testid="member-final-login-link" href="#/login?next=${attr(encodeURIComponent(returnPath))}">Google 로그인하고 평가하기</a></div></section>`;
   };
   if (memberMode && !currentUser()) { showMemberLogin(); return; }
   const token = String(invite || '');
@@ -1331,29 +1359,13 @@ export async function festaJurorView(mount, { invite, memberMode = false, runId 
   };
 
   const renderFinalGate = () => {
-    if (session.excluded) {
-      root.innerHTML = `${jurorHeader(session, true, runId)}<p class="notice notice--info" data-testid="final-excluded">${esc(session.message || '본선 경연 참가자는 본선 심사에 참여할 수 없습니다.')}</p>`;
-      bindSignout();
-      return;
-    }
-    root.innerHTML = `<section class="card wrap--narrow fj-unlock" data-testid="final-code-screen"><p class="fj-note">말하는 대로, 바이브 코딩 페스타</p><h2 class="page-title">본선 경연 심사하기</h2><p class="page-sub">운영자에게 안내받은 본선 심사 코드(숫자 6자리)를 입력하면 발표 순서대로 한 작품씩 심사할 수 있습니다.</p><form data-testid="final-code-form" style="margin-top:var(--space-4)"><label class="field"><span class="field__label">본선 심사 코드</span><input class="input" type="password" name="pin" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="one-time-code" required autofocus data-testid="final-code-entry" /></label><div class="fj-actions" style="margin-top:var(--space-3)"><button class="btn btn--festa" type="submit">심사 시작</button></div><p data-final-unlock-status role="status" aria-live="polite"></p></form></section>`;
-    const form = root.querySelector('[data-testid="final-code-form"]');
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (!form.reportValidity()) return;
-      const button = form.querySelector('button');
-      if (button.disabled) return;
-      button.disabled = true;
-      const status = form.querySelector('[data-final-unlock-status]');
-      statusText(status, '코드를 확인하고 있습니다.');
-      try { await request(`${memberBase}/member-final/unlock`, { pin: form.elements.pin.value }); selectedId = null; await loadSession(); }
-      catch (error) { statusText(status, error.message, true); button.disabled = false; form.elements.pin.focus(); form.elements.pin.select(); }
-    });
+    root.innerHTML = `${jurorHeader(session, true, runId)}<p class="notice notice--info" data-testid="final-excluded">${esc(session.message || '본선 경연 참가자는 본선 심사에 참여할 수 없습니다.')}</p>`;
+    bindSignout();
   };
 
   const render = () => {
     if (!root.isConnected) return;
-    if (memberMode && (session.codeRequired || session.excluded)) { renderFinalGate(); return; }
+    if (memberMode && session.excluded) { renderFinalGate(); return; }
     const isPrelim = !memberMode && PRELIM_KEYS.includes(session.panel);
     if (isPrelim && step === 'completed' && session.completion) {
       renderPinPrelimCompleted();
@@ -1593,7 +1605,7 @@ export async function festaJurorView(mount, { invite, memberMode = false, runId 
     let refreshing = false;
     const refreshList = async () => {
       if (!root.isConnected) { window.removeEventListener('focus', refreshList); window.removeEventListener('storage', onStorage); return; }
-      if (refreshing || saving || !session || session.codeRequired || session.excluded) return;
+      if (refreshing || saving || !session || session.excluded) return;
       refreshing = true;
       try { await loadSession(); } catch { /* 다음 포커스 때 다시 시도 */ } finally { refreshing = false; }
     };
