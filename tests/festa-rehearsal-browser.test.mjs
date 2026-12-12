@@ -107,21 +107,30 @@ try {
     setNextGoogleUser({ email: 'learner@example.com', name: '연습 참여 회원' });
     await page.locator('#googleLoginBtn').waitFor();
     await page.locator('#googleLoginBtn').click();
-    await page.getByTestId('juror-entry-list').waitFor();
+    await page.getByTestId('final-entry-list').waitFor();
     assert.ok(page.url().endsWith(`/rehearsal/${runId}/final`));
     assert.equal(await page.locator('[name=pin]').count(), 0);
     assert.ok((await page.locator('[data-jury-root]').innerText()).includes('실제 결과에 반영되지 않습니다'));
     const before = await get(guest, `/festa/rehearsal/${runId}/jury/member-final`);
     assert.ok(before.entries.every((entry) => entry.myScores === null && !('average' in entry) && !('sourceId' in entry.rehearsal)));
-    await page.locator(`[data-juror-entry="${entryId}"]`).click();
-    fileUrl = new URL(await page.getByTestId('jury-file').getAttribute('href'), origin).href;
+    const [scorePage] = await Promise.all([
+      guest.waitForEvent('page'),
+      page.locator(`[data-final-entry="${entryId}"] [data-testid=final-score-link]`).click(),
+    ]);
+    scorePage.on('pageerror', (error) => errors.push(error.message));
+    await scorePage.getByTestId('juror-score-form').waitFor();
+    assert.ok(scorePage.url().includes(`/rehearsal/${runId}/final?entry=`));
+    fileUrl = new URL(await scorePage.getByTestId('jury-file').getAttribute('href'), origin).href;
     assert.ok(fileUrl.includes(`/rehearsal/${runId}/jury/member-file/`));
     assert.equal(await (await guest.request.get(fileUrl)).text(), '원본 실행 안내');
-    for (let i = 0; i < 4; i += 1) await page.locator(`[name=score${i}]`).fill('0');
-    await action(page, `/festa/rehearsal/${runId}/jury/member-score`, () => page.getByTestId('juror-score-save').click());
+    for (let i = 0; i < 4; i += 1) await scorePage.locator(`[name=score${i}]`).fill('0');
+    await action(scorePage, `/festa/rehearsal/${runId}/jury/member-score`, () => scorePage.getByTestId('juror-score-save').click());
+    await scorePage.locator('[name=score0]').fill('1');
+    await action(scorePage, `/festa/rehearsal/${runId}/jury/member-score`, () => scorePage.getByTestId('juror-score-save').click());
+    await screenshot(scorePage, 'festa-final-score-window-375.png');
+    await scorePage.close();
+    await page.bringToFront();
     await page.getByTestId('juror-progress').getByText('평가 1 / 6건 완료').waitFor();
-    await page.locator('[name=score0]').fill('1');
-    await action(page, `/festa/rehearsal/${runId}/jury/member-score`, () => page.getByTestId('juror-score-save').click());
     assert.equal((await get(guest, `/festa/rehearsal/${runId}/jury/member-final`)).entries.find((entry) => entry.id === entryId).myScores[0], 1);
     const owner = await ownerContext.newPage();
     await owner.goto(`${origin}/#/festa/rehearsal/${runId}/final`);
