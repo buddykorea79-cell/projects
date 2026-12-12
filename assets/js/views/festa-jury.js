@@ -1497,7 +1497,7 @@ export async function festaJurorView(mount, { invite, memberMode = false, runId 
     const current = entries.find((entry) => entry.id === selectedId);
     if (memberMode && focusEntry) {
       root.innerHTML = current
-        ? `<div class="fj-final-focus">${detailHtml(current)}<div class="fj-actions"><button type="button" class="btn btn--quiet" data-testid="final-close-window">평가 창 닫기</button></div></div>`
+        ? `<div class="fj-final-focus">${session.adminTest ? '<p class="notice notice--warn" data-testid="admin-test-notice"><strong>[테스트 중]</strong> 관리자 계정의 점수는 공식 본선 집계·수상 결과에 반영되지 않습니다.</p>' : ''}${detailHtml(current)}<div class="fj-actions"><button type="button" class="btn btn--quiet" data-testid="final-close-window">평가 창 닫기</button></div></div>`
         : `<p class="notice notice--err" role="alert">평가할 작품을 찾을 수 없습니다. 목록 화면에서 다시 열어 주세요.</p>`;
       root.querySelector('[data-testid="final-close-window"]')?.addEventListener('click', async () => {
         if (drafts.size && !await confirmModal({ title: '저장하지 않은 점수가 있습니다', body: '창을 닫으면 아직 저장하지 않은 입력은 사라집니다.', confirmLabel: '창 닫기' })) return;
