@@ -358,20 +358,22 @@ export async function festaView(mount) {
     if (heroActions) {
       heroActions.innerHTML = [
         ...prelimPanels.map((panel) => `<a class="btn btn--festa fj-hero-prelim" href="#/festa/prelim/${attr(panel.key)}" data-testid="festa-prelim-${attr(panel.key)}">${esc(panel.buttonLabel || panel.label)}${prelimStatusBadge(panel)}</a>`),
+        ...((state.finalStatus === 'open' && !state.finalParticipant) || (isAdmin() && state.finalStatus !== 'closed')
+          ? [`<a class="btn btn--festa fj-hero-prelim" href="#/festa/jury/final" data-testid="festa-final-judge">본선 경연 심사하기${state.finalStatus === 'open' ? '<span class="badge badge--gold">심사 중</span>' : '<span class="badge badge--soft">준비 중 · 관리자 테스트</span>'}</a>`] : []),
         ...(isAdmin() ? ['<a class="btn btn--ghostDark" href="#/admin/festa">페스타 관리</a>'] : []),
       ].join('');
     }
     stopDeadline?.();
     activeEditor = null;
     activeKey = null;
-    root.innerHTML = `${state.finalStatus === 'open' ? '<section class="card"><h2>본선 회원 평가 진행 중</h2><p class="page-sub">참여하고 싶은 작품을 골라 네 항목으로 채점해 주세요. 내 작품은 평가 대상에서 제외됩니다.</p><a class="btn btn--festa" href="#/festa/jury/final">본선 작품 평가하기</a></section>' : ''}
+    root.innerHTML = `${state.finalStatus === 'open' && state.finalParticipant ? '<p class="notice notice--info" data-testid="festa-final-participant">본선 경연 참가자는 본선 심사에서 제외됩니다. 발표를 응원합니다!</p>' : ''}
       ${deadlineHtml(state)}
       <section class="festa-stack" aria-labelledby="festaMyEntriesTitle"><div class="festa-entry-head"><h2 id="festaMyEntriesTitle" class="page-title" style="font-size:2.2rem"><span aria-hidden="true">🎟️</span> 내 작품 ${myEntries.length} / 2</h2>${canCreate && myEntries.length ? '<button type="button" class="btn btn--primary" data-testid="festa-add-entry"><span aria-hidden="true">＋</span> 두 번째 작품 추가</button>' : ''}</div>
         ${entryBlocked ? `<p class="notice notice--info" data-testid="festa-entry-blocked">${esc(entryBlocked)}</p>` : myEntries.length >= MAX_ENTRIES ? `<p class="notice notice--info" data-entry-limit-message>최대 2작품을 모두 접수했습니다. ${submissionsOpen(state) ? '각 작품의 수정 버튼으로 해당 작품만 수정할 수 있습니다.' : '두 작품의 접수증을 확인할 수 있습니다.'}</p>` : ''}
         <div class="festa-stack" data-testid="festa-my-entries">${receipts.length ? receipts.join('') : `<section class="card"><p class="notice notice--info">${canCreate ? '아직 제출한 작품이 없습니다. 아래에서 첫 작품을 접수해 주세요.' : entryBlocked ? '현재 계정으로 확인할 수 있는 접수증이 없습니다.' : '접수한 작품이 없습니다. 현재는 접수가 마감되었습니다.'}</p></section>`}</div>
       </section><div data-festa-editor-host></div>
       ${rubricHtml()}
-      ${state.awardsPublished ? '<a class="btn btn--festa" href="#/festa/results">🏆 시상식 보기</a>' : '<p class="field__hint">1차는 기관별 심사위원이 개인 코드로 평가합니다. 2차 본선은 로그인한 회원 누구나 참여할 수 있습니다.</p>'}`;
+      ${state.awardsPublished ? '<a class="btn btn--festa" href="#/festa/results">🏆 시상식 보기</a>' : '<p class="field__hint">1차는 기관별 심사위원이 개인 코드로 평가합니다. 본선 경연은 상단 [본선 경연 심사하기]에서 본선 심사 코드(숫자 6자리)로 입장해 발표 순서대로 심사합니다.</p>'}`;
     const host = root.querySelector('[data-festa-editor-host]');
     const rememberDraft = () => { if (activeEditor && activeKey) drafts.set(activeKey, activeEditor.snapshot()); };
     const openEditor = (entry, focus = true) => {

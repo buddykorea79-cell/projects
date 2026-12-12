@@ -125,8 +125,8 @@ try {
     assert.equal((await get(guest, `/festa/rehearsal/${runId}/jury/member-final`)).entries.find((entry) => entry.id === entryId).myScores[0], 1);
     const owner = await ownerContext.newPage();
     await owner.goto(`${origin}/#/festa/rehearsal/${runId}/final`);
-    await owner.locator(`[data-juror-entry="${entryId}"]`).click();
-    await owner.getByTestId('juror-score-blocked').waitFor();
+    // 본선 경연 참가자는 연습 회차에서도 심사에서 제외됩니다.
+    await owner.getByTestId('final-excluded').waitFor();
     assert.equal(await owner.getByTestId('juror-score-form').count(), 0);
     for (const width of [375, 1280]) {
       await page.setViewportSize({ width, height: 800 });
