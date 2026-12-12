@@ -193,9 +193,9 @@ try {
       ['encouragement', '최가람', '장려상', '한국서부발전 사장상', '30만원 상당'],
       ['encouragement', '이바다', '장려상', '한국서부발전 사장상', '30만원 상당'],
       ['encouragement', '한여울', '장려상', '한국서부발전 사장상', '30만원 상당'],
-      ['excellence', '박나래', '우수상', '행정안전부 장관상', '30만원 상당'],
+      ['excellence', '정다온', '우수상', '행정안전부 장관상', '30만원 상당'],
       ['excellence', '김하늘', '우수상', '행정안전부 장관상', '30만원 상당'],
-      ['grand', '정다온', '최우수상', '행정안전부 장관상', '50만원 상당'],
+      ['grand', '박나래', '최우수상', '행정안전부 장관상', '50만원 상당'],
     ];
     for (const [index, [award, name, awardName, cert, prize]] of order.entries()) {
       await guest.locator(`[data-slot-index="${index}"]`).click();
@@ -301,11 +301,12 @@ try {
     ]);
     assert.equal(response.status(), 200);
     await admin.getByTestId('awards-ready').waitFor();
-    assert.ok((await admin.getByTestId('awards-recipient-preview').locator('article').first().innerText()).includes('최가람'));
+    assert.ok((await admin.getByTestId('awards-recipient-preview').locator('article').first().innerText()).includes('박나래'));
     await confirmPublish(admin);
     await publicPage(guest);
     await guest.getByTestId('awards-all').waitFor();
-    assert.ok((await guest.locator('[data-award="grand"]').innerText()).includes('최가람'));
+    assert.ok((await guest.locator('[data-award="grand"]').innerText()).includes('박나래'));
+    assert.ok((await guest.locator('[data-award="excellence"]').allInnerTexts()).join(' ').includes('최가람'), '동점 순서로 정한 한국서부발전 1위가 장관상');
   });
   await step('브라우저 예외와 서버500이 없음', () => assert.deepEqual(errors, []));
 } finally {

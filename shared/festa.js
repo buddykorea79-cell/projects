@@ -323,6 +323,9 @@ async function overview(env, member, cors) {
     entries: isAdmin(member) ? state.entries.map((entry) => entryView(entry, member)) : [],
     awardsPublished: Boolean(state.awardsPublication),
     finalStatus: state.juryPanels?.final?.status || 'draft',
+    // 본선 경연 참가자에게는 '본선 경연 심사하기' 버튼을 보여 주지 않습니다.
+    finalParticipant: (Array.isArray(state.juryPanels?.final?.entryIds) ? state.juryPanels.final.entryIds : [])
+      .some((id) => ownerOf(state.entries.find((entry) => entry.id === id)) === normEmail(member.email)),
     prelimPanels,
     email: emails.join(', '),
     emails,

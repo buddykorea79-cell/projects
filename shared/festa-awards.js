@@ -70,8 +70,11 @@ export function finalBallots(panel, entries) {
   }
   if (panel?.memberScores !== undefined && !Array.isArray(panel.memberScores)) issues.push('회원 평가 기록 형식이 올바르지 않습니다.');
   const seenMembers = new Set();
+  // 본선 경연 참가자는 심사에서 제외합니다. 참가자 계정의 회원표는 집계하지 않습니다.
+  const finalists = new Set(entries.map((entry) => normEmail(entry.author?.email)).filter(Boolean));
   for (const row of Array.isArray(panel?.memberScores) ? panel.memberScores : []) {
     const email = normEmail(row?.email);
+    if (finalists.has(email)) continue;
     const entry = works.get(row?.entryId);
     const unique = `${email}/${row?.entryId}`;
     if (!/^fm_[a-f0-9]{64}$/.test(row?.memberId) || typeof row.memberCreatedAt !== 'string'
@@ -149,7 +152,7 @@ export function calculateAwards(state, suppliedOrder) {
   const ranking = [...candidates].sort(sort);
   const base = {
     ready: false, issues: [...new Set(issues)], ties: [], ranking: ranking.map(safeCandidate), recipients: [], tieOrder: order,
-    tieRule: '총점 평균 → 문제 인식 평균 → 기능 구현 수준 평균 → 완성도 평균 → 확산 가능성 평균 순으로 비교합니다. 모두 같아 수상 구분이 달라지는 경우 관리자가 동점 순서를 명시합니다.',
+    tieRule: '장관상은 행정안전부 상위 2명과 한국서부발전 상위 1명이며, 행정안전부 최고점자가 최우수상입니다. 총점 평균 → 문제 인식 평균 → 기능 구현 수준 평균 → 완성도 평균 → 확산 가능성 평균 순으로 비교하고, 모두 같아 수상 구분이 달라지는 경우 관리자가 동점 순서를 명시합니다.',
   };
   if (base.issues.length) return base;
   const mois = candidates.filter((row) => row.institution === '행정안전부').sort(sort);
@@ -163,8 +166,9 @@ export function calculateAwards(state, suppliedOrder) {
     base.issues = ['기관별 수상 후보 선정을 위한 완전동점이 있습니다. 아래에서 동점 순서를 정해 다시 검토해 주세요.'];
     return base;
   }
-  const podium = [...mois.slice(0, 2), ...iwest.slice(0, 1)].sort(sort);
-  const grandTie = tieGroupAt(podium, 0, '최우수상과 우수상 구분');
+  // 장관상: 행정안전부 상위 2명 + 한국서부발전 상위 1명. 최우수상은 행정안전부 최고점자입니다.
+  const podium = [...mois.slice(0, 2), ...iwest.slice(0, 1)];
+  const grandTie = tieGroupAt(mois, 0, '최우수상(행정안전부 최고점) 결정');
   const ties = [...quotaTies, ...(grandTie ? [grandTie] : [])];
   if (!order.length && grandTie) {
     base.ties = ties;
@@ -174,7 +178,7 @@ export function calculateAwards(state, suppliedOrder) {
   const topIds = new Set(podium.map((row) => row.id));
   const remaining = ranking.filter((row) => !topIds.has(row.id));
   return { ...base, ready: true, ties,
-    recipients: [recipient(podium[0], 'grand'), ...podium.slice(1).map((row) => recipient(row, 'excellence')),
+    recipients: [recipient(podium[0], 'grand'), ...podium.slice(1).sort(sort).map((row) => recipient(row, 'excellence')),
       ...remaining.map((row) => recipient(row, 'encouragement'))],
   };
 }

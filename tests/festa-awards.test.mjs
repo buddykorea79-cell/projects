@@ -72,8 +72,10 @@ await test('최종 평균과 기관별 2+1 조건으로 최우수1·우수2·장
   assert.equal(result.ready, true, result.issues.join(' '));
   assert.equal(result.recipients.length, 6);
   assert.deepEqual(result.recipients.map((row) => row.award), ['grand', 'excellence', 'excellence', 'encouragement', 'encouragement', 'encouragement']);
-  assert.equal(result.recipients[0].name, '정다온');
+  assert.equal(result.recipients[0].name, '박나래', '최우수상은 행정안전부 최고점자');
   assert.deepEqual(new Set(result.recipients.slice(0, 3).map((row) => row.name)), new Set(['정다온', '박나래', '김하늘']));
+  assert.equal(result.recipients.find((row) => row.name === '정다온').award, 'excellence', '한국서부발전 1위는 전체 최고점이어도 장관상(우수상)');
+  assert.ok(result.recipients.slice(0, 3).every((row) => row.certificate === '행정안전부 장관상'));
   assert.equal(result.recipients.find((row) => row.name === '최가람').award, 'encouragement', '85점이어도 한국서부발전 상위1명 조건 적용');
   assert.equal(result.recipients[0].certificate, '행정안전부 장관상');
   assert.equal(result.recipients[0].prizeText, '50만원 상당');
@@ -131,7 +133,6 @@ await test('회원 평가도 중복·자기평가·미선정·잘못된 신원·
     entryId: 'fe_final_1', scores: [1, 2, 3, 4] };
   for (const mutate of [
     (rows) => rows.push(structuredClone(rows[0])),
-    (rows) => { rows[0].email = 'candidate1@example.com'; },
     (rows) => { rows[0].entryId = 'not-selected'; },
     (rows) => { rows[0].memberId = 'invalid'; },
     (rows) => { rows[0].scores[0] = 41; },
@@ -140,6 +141,17 @@ await test('회원 평가도 중복·자기평가·미선정·잘못된 신원·
     mutate(state.juryPanels.final.memberScores);
     assert.equal(calculateAwards(state).ready, false);
   }
+});
+await test('본선 경연 참가자의 회원표는 수상 계산에서 제외', () => {
+  const state = fixture();
+  state.juryPanels.final.memberScores = [
+    { memberId: `fm_${'c'.repeat(64)}`, email: 'candidate1@example.com', memberCreatedAt: '', name: '참가자', entryId: 'fe_final_4', scores: [0, 0, 0, 0] },
+    { memberId: `fm_${'d'.repeat(64)}`, email: 'CANDIDATE2@example.com', memberCreatedAt: '', name: '참가자', entryId: 'fe_final_1', scores: [40, 30, 20, 10] },
+  ];
+  const result = calculateAwards(state);
+  assert.equal(result.ready, true, result.issues.join(' '));
+  assert.ok(result.ranking.every((row) => row.ballotCount === 1));
+  assert.deepEqual(result.recipients, calculateAwards(fixture()).recipients);
 });
 await test('후보는 정확히6개·서로다른사람·필요기관을 만족해야 함', () => {
   for (const mutate of [
@@ -168,14 +180,19 @@ await test('기관별 수상 경계 완전동점은 관리자 명시 순서 없�
   const order = ['fe_final_5', 'fe_final_4', 'fe_final_3', 'fe_final_1', 'fe_final_2', 'fe_final_6'];
   const resolved = calculateAwards(state, order);
   assert.equal(resolved.ready, true, resolved.issues.join(' '));
-  assert.equal(resolved.recipients[0].name, '최가람');
+  assert.equal(resolved.recipients[0].name, '박나래');
+  assert.equal(resolved.recipients.find((r) => r.name === '최가람').award, 'excellence');
   assert.equal(resolved.recipients.find((r) => r.name === '정다온').award, 'encouragement');
 });
-await test('최우수·우수 간 완전동점도 명시 순서 필요, 문항 평균이 다르면 공지한 규칙 적용', () => {
+await test('최우수(행정안전부 1위) 결정 완전동점도 명시 순서 필요, 문항 평균이 다르면 공지한 규칙 적용', () => {
   const state = fixture();
   state.juryPanels.final.scores[3].scores = [...state.juryPanels.final.scores[2].scores];
-  assert.equal(calculateAwards(state).ready, false);
-  state.juryPanels.final.scores[3].scores = [39, 30, 20, 1];
+  assert.equal(calculateAwards(state).ready, true, '한국서부발전 후보와의 동점은 최우수상에 영향 없음');
+  state.juryPanels.final.scores[0].scores = [...state.juryPanels.final.scores[2].scores];
+  const tied = calculateAwards(state);
+  assert.equal(tied.ready, false);
+  assert.ok(tied.ties.some((tie) => tie.reason.includes('최우수상')));
+  state.juryPanels.final.scores[0].scores = [39, 30, 20, 1];
   const result = calculateAwards(state);
   assert.equal(result.ready, true);
   assert.equal(result.recipients[0].name, '박나래', '같은90점이면 문제인식40점이39점보다 우선');
@@ -183,7 +200,7 @@ await test('최우수·우수 간 완전동점도 명시 순서 필요, 문항 �
 await test('동점순서로 더 높은 실제 평균을 뒤집을 수 없고 잘못된 후보순서는 거절', () => {
   const state = fixture();
   const reversed = [...state.juryPanels.final.entryIds].reverse();
-  assert.equal(calculateAwards(state, reversed).recipients[0].name, '정다온');
+  assert.equal(calculateAwards(state, reversed).recipients[0].name, '박나래');
   assert.equal(calculateAwards(state, reversed.slice(1)).ready, false);
   assert.equal(calculateAwards(state, Array(6).fill(reversed[0])).ready, false);
 });
@@ -216,7 +233,7 @@ await test('미완료 본선이나 예선 마감은 발표를 열지 않고, 수
   assert.equal((await close('final')).status, 409);
   assert.equal((await ctx.guest('/festa/awards')).status, 404);
   final.scores.push(last);
-  final.scores[3].scores = [...final.scores[2].scores];
+  final.scores[0].scores = [...final.scores[2].scores];
   await ctx.bucket.put('data/festa.json', JSON.stringify(state));
   assert.equal((await close('final')).status, 200);
   assert.equal((await ctx.guest('/festa/awards')).status, 404);

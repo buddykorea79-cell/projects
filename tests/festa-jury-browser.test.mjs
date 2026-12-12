@@ -391,7 +391,13 @@ try {
     await admin.getByTestId('jury-member-setup').waitFor();
     assert.equal(await admin.getByTestId('jury-add-judge-form').count(), 0);
     assert.equal(await admin.locator('[data-invite-judge]').count(), 0);
-    assert.ok((await admin.getByTestId('jury-member-participants').innerText()).includes('아직 평가를 저장한 회원이 없습니다'));
+    assert.ok((await admin.getByTestId('jury-member-participants').innerText()).includes('아직 평가를 저장한 심사위원이 없습니다'));
+    // 본선 대상은 예선 결과 순으로 보이고 발표 순서를 입력할 수 있습니다.
+    assert.equal(await admin.locator('[data-order-for]').count() > 0, true);
+    assert.equal(await admin.getByTestId('final-presentation-order').locator('li').count(), 6);
+    await admin.getByTestId('final-code-input').fill('246810');
+    await apiClick(admin, 'final-code', () => admin.getByTestId('final-code-save').click());
+    await admin.getByTestId('final-code-state').getByText('코드가 설정되어 있습니다').waitFor();
     const memberContext = await browser.newContext({ viewport: { width: 375, height: 800 } });
     const memberPage = await memberContext.newPage();
     memberPage.on('pageerror', (error) => errors.push(error.message));
@@ -400,8 +406,15 @@ try {
     setNextGoogleUser({ email: 'final-learner@example.com', name: '본선 참여 회원' });
     await memberPage.locator('#googleLoginBtn').waitFor();
     await memberPage.locator('#googleLoginBtn').click();
+    await memberPage.getByTestId('final-code-screen').waitFor();
+    await memberPage.getByTestId('final-code-entry').fill('111111');
+    await memberPage.locator('[data-testid=final-code-form] button').click();
+    await memberPage.locator('[data-final-unlock-status].notice--err').waitFor();
+    await memberPage.getByTestId('final-code-entry').fill('246810');
+    await apiClick(memberPage, 'member-final/unlock', () => memberPage.locator('[data-testid=final-code-form] button').click());
     await memberPage.getByTestId('juror-score-form').waitFor();
     assert.ok(memberPage.url().endsWith('#/festa/jury/final'));
+    await memberPage.getByTestId('final-presentation-no').getByText('발표 1번').waitFor();
     assert.equal(await memberPage.locator('[name=pin]').count(), 0);
     assert.equal(await memberPage.getByTestId('juror-signout').count(), 0);
     const fileUrl = new URL(await memberPage.getByTestId('jury-file').getAttribute('href'), origin).href;
@@ -426,9 +439,11 @@ try {
     await contextGoogleLogin(ownContext, { origin, setNextGoogleUser, email: 'entrant0@example.com', name: '출품자 1', institution: '행정안전부' });
     const ownPage = await ownContext.newPage();
     await ownPage.goto(`${origin}/#/festa/jury/final`);
-    await ownPage.locator(`[data-juror-entry="${entries[0].id}"]`).click();
-    await ownPage.getByTestId('juror-score-blocked').waitFor();
+    await ownPage.getByTestId('final-excluded').waitFor();
     assert.equal(await ownPage.getByTestId('juror-score-form').count(), 0);
+    await ownPage.goto(`${origin}/#/festa`);
+    await ownPage.getByTestId('festa-final-participant').waitFor();
+    assert.equal(await ownPage.getByTestId('festa-final-judge').count(), 0);
     assert.equal((await ownContext.request.post(`${origin}/api/festa/jury/member-score`, {data:{entryId:entries[0].id,scores:[40,30,20,10]}})).status(), 403);
     await ownContext.close();
     for (const [index, entry] of entries.slice(1, 6).entries()) await post(memberContext, '/festa/jury/member-score', {entryId:entry.id,scores:[20+index,20,10,5]});

@@ -332,7 +332,7 @@ function bindManualExcelHandlers(root, panel, targetEntries, uploadState, refres
 
 /* ------------------------------------------- 예선 심사 현황 (수동집계 포함) -- */
 
-function computeFirstRanked(panel, entries, selectedPanel) {
+export function computeFirstRanked(panel, entries, selectedPanel) {
   const targetEntries = panel.entryIds.map((id) => entries.find((e) => e.id === id)).filter(Boolean);
   const ranked = targetEntries.map((entry) => {
     const r = (panel.results || []).find((x) => x.entryId === entry.id) || {};

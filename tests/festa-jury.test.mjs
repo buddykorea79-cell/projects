@@ -317,7 +317,8 @@ await test('본선은 기관별 예선과 독립 개시되며 서로 다른 6명
   assert.equal(overview.panels[1].status, 'draft');
   assert.equal(overview.panels[2].status, 'open');
   ok(await f.anonymous('/festa/jury/unlock', { token: a.token, pin: a.pin }), 409);
-  assert.equal(ok(await f.member('/festa/jury/member-final')).entries.length, 6);
+  assert.equal(ok(await (await memberClient(f))('/festa/jury/member-final')).entries.length, 6);
+  assert.equal(ok(await f.member('/festa/jury/member-final')).excluded, true, '본선 참가자는 심사 제외');
 
   const missing = await fixture({ entries: Array.from({ length: 6 }, (_, i) => entry(i, i === 0 ? MOIS : IWEST)) });
   await configure(missing, 'final', missing.entries.map((row) => row.id));
@@ -579,18 +580,21 @@ await test('2차는 PIN·지정위원 없이 활성 회원에게 열리고 비�
   await open(f, 'final');
   const overview = ok(await f.admin('/festa/jury/admin')).panels[2];
   assert.equal(overview.memberVoting, true); assert.equal(overview.judges.length, 0);
-  const result = ok(await f.member('/festa/jury/member-final'));
+  const audience = await memberClient(f);
+  const result = ok(await audience('/festa/jury/member-final'));
   assert.equal(result.status, 'open'); assert.equal(result.entries.length, 6);
-  assert.ok(result.entries[0].scoreBlocked); assert.match(result.judgeId, /^fm_[a-f0-9]{64}$/);
+  assert.match(result.judgeId, /^fm_[a-f0-9]{64}$/);
+  const finalist = ok(await f.member('/festa/jury/member-final'));
+  assert.equal(finalist.excluded, true); assert.deepEqual(finalist.entries, []);
   ok(await f.anonymous('/festa/jury/member-final'), 401);
   ok(await memberScore(f.anonymous, f.entries[0].id), 401);
   ok(await f.anonymous(memberFile(f.file)), 401);
   const members = JSON.parse(await (await f.bucket.get('data/members.json')).text());
-  members.find((row) => row.email === 'author-0@example.com').status = 'suspended';
+  members.find((row) => row.email === 'audience@example.com').status = 'suspended';
   await f.bucket.put('data/members.json', JSON.stringify(members));
-  ok(await f.member('/festa/jury/member-final'), 401);
-  ok(await memberScore(f.member, f.entries[1].id), 401);
-  ok(await f.member(memberFile(f.file)), 401);
+  ok(await audience('/festa/jury/member-final'), 401);
+  ok(await memberScore(audience, f.entries[1].id), 401);
+  ok(await audience(memberFile(f.file)), 401);
 });
 
 await test('회원 신원은 본문으로 위조할 수 없고 자기평가·타인 점수 노출·동시 중복표를 차단', async () => {
@@ -610,10 +614,11 @@ await test('회원 신원은 본문으로 위조할 수 없고 자기평가·타
   assert.match(state.juryPanels.final.memberScores[0].memberId, /^fm_[a-f0-9]{64}$/);
   const own = ok(await audience('/festa/jury/member-final'));
   assert.ok(Array.isArray(own.entries[0].myScores));
-  const other = ok(await f.member('/festa/jury/member-final'));
+  const second = await memberClient(f, 'second@example.com');
+  const other = ok(await second('/festa/jury/member-final'));
   assert.equal(other.entries[0].myScores, null);
-  ok(await memberScore(f.member, f.entries[1].id, [1, 2, 3, 4], { expectedMemberId: own.judgeId }), 409);
-  assert.equal(ok(await f.member('/festa/jury/member-final')).entries[1].myScores, null);
+  ok(await memberScore(second, f.entries[1].id, [1, 2, 3, 4], { expectedMemberId: own.judgeId }), 409);
+  assert.equal(ok(await second('/festa/jury/member-final')).entries[1].myScores, null);
   for (const privateField of ['average', 'scoreCount', 'participants', 'memberScores', 'audience@example.com', 'author-0@example.com']) {
     assert.equal(JSON.stringify(other).includes(privateField), false, privateField);
   }
@@ -649,8 +654,10 @@ await test('2차는 각 작품 한 표 이상이면 부분참여·미참여 회�
   await memberClient(f, 'not-voting@example.com');
   for (let i = 0; i < 5; i += 1) ok(await memberScore(audience, f.entries[i].id, [40 - i, 30, 20, 10]));
   ok(await f.admin('/festa/jury/status', { panel: 'final', status: 'closed' }), 409);
-  // 참가자도 자기 작품 외의 한 작품만 평가할 수 있습니다. 나머지 전 작품 평가를 요구하지 않습니다.
-  ok(await memberScore(f.member, f.entries[5].id, [35, 30, 20, 10]));
+  // 본선 참가자는 심사에서 제외됩니다. 다른 심사위원이 한 작품만 평가해도 마감할 수 있습니다.
+  ok(await memberScore(f.member, f.entries[5].id, [35, 30, 20, 10]), 403);
+  ok(await f.admin('/festa/jury/status', { panel: 'final', status: 'closed' }), 409);
+  ok(await memberScore(await memberClient(f, 'late-judge@example.com'), f.entries[5].id, [35, 30, 20, 10]));
   ok(await f.admin('/festa/jury/status', { panel: 'final', status: 'closed' }));
   const published = ok(await f.anonymous('/festa/awards'));
   assert.equal(published.recipients.length, 6);
@@ -704,6 +711,45 @@ await test('탈퇴 후 같은 이메일 재가입은 이전 표를 읽지 못하
   const state = JSON.parse(await (await f.bucket.get('data/festa.json')).text());
   assert.equal(state.juryPanels.final.memberScores.length, 1);
   assert.equal(state.juryPanels.final.memberScores[0].memberId, before.judgeId);
+});
+
+await test('본선 심사 코드: 6자리 코드 입장 후에만 발표 순서대로 심사하고 코드 변경 시 재입장', async () => {
+  const f = await fixture();
+  const order = [3, 0, 4, 1, 5, 2].map((i) => f.entries[i].id);
+  await configure(f, 'final', order);
+  ok(await f.member('/festa/jury/final-code', { pin: '246810' }), 403);
+  ok(await f.admin('/festa/jury/final-code', { pin: '12345' }), 400);
+  let panel = ok(await f.admin('/festa/jury/final-code', { pin: '246810' })).panel;
+  assert.equal(panel.hasAccessCode, true);
+  assert.equal(JSON.stringify(panel).includes('246810'), false);
+  assert.equal((await (await f.bucket.get('data/festa.json')).text()).includes('246810'), false, '코드는 평문 저장하지 않음');
+  await open(f, 'final');
+  const judge = await memberClient(f, 'final-viewer@example.com');
+  const gated = ok(await judge('/festa/jury/member-final'));
+  assert.equal(gated.codeRequired, true); assert.deepEqual(gated.entries, []);
+  ok(await memberScore(judge, order[0]), 403);
+  ok(await judge(memberFile(f.file)), 403);
+  ok(await judge('/festa/jury/member-final/unlock', { pin: '000000' }), 403);
+  ok(await f.member('/festa/jury/member-final/unlock', { pin: '246810' }), 403);
+  ok(await f.anonymous('/festa/jury/member-final/unlock', { pin: '246810' }), 401);
+  ok(await judge('/festa/jury/member-final/unlock', { pin: '246810' }));
+  const opened = ok(await judge('/festa/jury/member-final'));
+  assert.deepEqual(opened.entries.map((row) => row.id), order, '발표 순서대로 제공');
+  ok(await memberScore(judge, order[0]));
+  // 평가 중에도 같은 6작품의 발표 순서는 바꿀 수 있고 대상 교체는 불가합니다.
+  const reordered = [...order].reverse();
+  ok(await f.admin('/festa/jury/panel', { panel: 'final', entryIds: reordered }));
+  assert.deepEqual(ok(await judge('/festa/jury/member-final')).entries.map((row) => row.id), reordered);
+  ok(await f.admin('/festa/jury/panel', { panel: 'final', entryIds: reordered.slice(0, 5) }), 409);
+  // 다른 회원은 쿠키를 공유하지 않으면 코드가 필요합니다. 코드를 바꾸면 기존 입장이 무효가 됩니다.
+  ok(await f.admin('/festa/jury/final-code', { pin: '135790' }));
+  assert.equal(ok(await judge('/festa/jury/member-final')).codeRequired, true);
+  ok(await memberScore(judge, order[1]), 403);
+  ok(await judge('/festa/jury/member-final/unlock', { pin: '246810' }), 403);
+  ok(await judge('/festa/jury/member-final/unlock', { pin: '135790' }));
+  ok(await memberScore(judge, order[1]));
+  const admin = ok(await f.admin('/festa/jury/member-final'));
+  assert.equal(admin.adminTest, true); assert.equal(admin.entries.length, 6, '관리자 테스트는 코드 없이 확인');
 });
 
 const FAKE_SIG = `data:image/png;base64,${'A'.repeat(64)}`;
