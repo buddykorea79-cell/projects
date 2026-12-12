@@ -1139,16 +1139,17 @@ export async function festaPrelimView(mount, { panel }) {
 /* ------------------------------------------- PIN 공용 주소 / 회원 본선 -- */
 
 function jurorHeader(session, memberMode = false, runId = '') {
-  if (memberMode) return `<section class="card fj-stack fj-member-heading"><div class="fj-head"><div><p class="fj-note">${runId ? '연습 전용 · 실제 결과에 반영되지 않습니다' : '말하는 대로, 바이브 코딩 페스타'}</p><h1 class="page-title">${runId ? '연습 · ' : ''}본선 경연 심사</h1><p class="page-sub" data-testid="juror-identity">${esc(session.judgeName || currentUser()?.name || '')} ${session.adminTest ? '(관리자 · 테스트 중)' : '님으로 참여합니다.'}</p></div><div class="fj-actions">${session.adminTest ? '<span class="badge badge--gold" data-testid="admin-test-badge">테스트 중 · 공식 집계 미반영</span>' : ''}${badge(session.status)}</div></div>${session.adminTest ? '<p class="notice notice--warn" data-testid="admin-test-notice"><strong>[테스트 중]</strong> 관리자 계정으로 본선 심사 화면을 테스트하고 있습니다. 관리자는 테스트만 진행하며 저장한 점수는 공식 최종 심사 집계 및 수상 결과에 반영되지 않습니다.</p>' : ''}<p class="fj-note">발표 순서대로 한 작품씩 심사합니다. 발표가 끝나면 점수를 저장하고 [다음 발표 →]로 넘어가세요. 본인의 저장 점수만 표시되며, 평가가 열려 있는 동안 수정할 수 있습니다.</p>${runId ? '<p class="notice notice--warn">테스트 회차입니다. 예선 통과 가정과 예시 점수가 포함될 수 있으며 실제 접수·평가·수상 결과와 분리됩니다.</p>' : ''}<div class="fj-actions"><button type="button" class="btn btn--outline btn--sm" data-testid="member-final-refresh">진행 상태 새로고침</button><a class="btn btn--quiet btn--sm" href="${runId ? `#/festa/rehearsal/${encodeURIComponent(runId)}/results` : '#/festa/results'}">${runId ? '연습 발표 화면' : '발표 화면'}</a></div><p data-member-refresh-status role="status" aria-live="polite"></p></section>`;
+  if (memberMode) return `<section class="card fj-stack fj-member-heading"><div class="fj-head"><div><p class="fj-note">${runId ? '연습 전용 · 실제 결과에 반영되지 않습니다' : '말하는 대로, 바이브 코딩 페스타'}</p><h1 class="page-title">${runId ? '연습 · ' : ''}본선 경연 심사</h1><p class="page-sub" data-testid="juror-identity">${esc(session.judgeName || currentUser()?.name || '')} ${session.adminTest ? '(관리자 · 테스트 중)' : '님으로 참여합니다.'}</p></div><div class="fj-actions">${session.adminTest ? '<span class="badge badge--gold" data-testid="admin-test-badge">테스트 중 · 공식 집계 미반영</span>' : ''}${badge(session.status)}</div></div>${session.adminTest ? '<p class="notice notice--warn" data-testid="admin-test-notice"><strong>[테스트 중]</strong> 관리자 계정으로 본선 심사 화면을 테스트하고 있습니다. 관리자는 테스트만 진행하며 저장한 점수는 공식 최종 심사 집계 및 수상 결과에 반영되지 않습니다.</p>' : ''}<p class="fj-note">발표 순서대로 작품의 [평가하기]를 눌러 새 창에서 한 작품씩 심사합니다. 본인의 저장 점수만 표시되며, 평가가 열려 있는 동안 수정할 수 있습니다.</p>${runId ? '<p class="notice notice--warn">테스트 회차입니다. 예선 통과 가정과 예시 점수가 포함될 수 있으며 실제 접수·평가·수상 결과와 분리됩니다.</p>' : ''}<div class="fj-actions"><button type="button" class="btn btn--outline btn--sm" data-testid="member-final-refresh">진행 상태 새로고침</button><a class="btn btn--quiet btn--sm" href="${runId ? `#/festa/rehearsal/${encodeURIComponent(runId)}/results` : '#/festa/results'}">${runId ? '연습 발표 화면' : '발표 화면'}</a></div><p data-member-refresh-status role="status" aria-live="polite"></p></section>`;
 
   return `<section class="card"><div class="fj-head"><div><div class="fj-actions" style="margin-bottom:var(--space-2)"><span class="badge badge--soft">블라인드 심사 · 소속·성명 비공개</span>${session.completion ? '<span class="badge badge--open">✓ 심사 완료·저장됨</span>' : ''}</div><h2 class="page-title" style="font-size:2.3rem">${esc(PANELS[session.panel]?.prelimLabel || PANELS[session.panel]?.label || session.label || '심사위원 평가')}</h2><p class="page-sub" data-testid="juror-identity">${esc(session.judgeName || '')} 심사위원</p></div>${badge(session.status)}</div><p class="field__hint">초대 만료 ${esc(fmtDate(session.expiresAt, true))} (한국시간) · 본인의 저장 점수만 표시됩니다.</p><div class="fj-actions" style="margin-top:var(--space-3)"><button class="btn btn--outline btn--sm" type="button" data-testid="juror-signout">심사 종료·위원 전환</button></div><p class="field__hint">공유 PC에서는 평가를 저장한 뒤 심사를 종료해 주세요. 저장한 점수는 유지됩니다.</p><p data-signout-status role="status" aria-live="polite"></p></section>`;
 }
 
-export async function festaMemberFinalView(mount, { runId = '' } = {}) {
-  return festaJurorView(mount, { invite: 'final', memberMode: true, runId });
+export async function festaMemberFinalView(mount, { runId = '' } = {}, query) {
+  const focusEntry = String(query?.get?.('entry') || '');
+  return festaJurorView(mount, { invite: 'final', memberMode: true, runId, focusEntry });
 }
 
-export async function festaJurorView(mount, { invite, memberMode = false, runId = '' }) {
+export async function festaJurorView(mount, { invite, memberMode = false, runId = '', focusEntry = '' }) {
   memberMode ||= invite === 'final';
   const root = shell(mount, false);
   if (memberMode) {
@@ -1478,11 +1479,33 @@ export async function festaJurorView(mount, { invite, memberMode = false, runId 
       return;
     }
 
+    if (memberMode && !focusEntry) {
+      // 본선 목록: 발표 순서대로 제목·서비스 링크·평가 상태를 보여 주고, [평가하기]는 새 창에서 한 작품씩 엽니다.
+      const listPath = runId ? `#/festa/rehearsal/${encodeURIComponent(runId)}/final` : '#/festa/jury/final';
+      root.innerHTML = `${jurorHeader(session, memberMode, runId)}<section class="card fj-stack fj-final-list" data-testid="final-entry-list"><div class="fj-head"><h3>본선 작품 (발표 순서)</h3><span data-testid="juror-progress" class="festa-total">평가 ${completed} / ${eligible.length}건 완료</span></div><p class="fj-note">[평가하기]를 누르면 새 창에서 평가 화면이 열립니다. 저장한 뒤 이 화면으로 돌아오면 평가 상태가 자동으로 바뀝니다.</p><ol class="fj-final-cards">${entries.map((entry, index) => {
+        const done = !entry.scoreBlocked && validFestaScores(entry.myScores);
+        const service = safeUrl(entry.deployUrl);
+        return `<li class="fj-final-card ${done ? 'is-complete' : ''}" data-final-entry="${attr(entry.id)}"><div class="fj-final-card__head"><span class="fj-final-card__no">${index + 1}</span><div class="fj-final-card__title"><strong>${esc(entry.title)}</strong><span class="field__hint">${esc(entry.author?.name || '')} · ${esc(institutionOf(entry) || entry.author?.institution || '')}</span></div><span class="badge ${done ? 'badge--open' : 'badge--soft'}" data-testid="final-entry-status">${entry.scoreBlocked ? '평가 제외' : done ? `✓ ${totalOf(entry.myScores)}점` : '미평가'}</span></div><div class="fj-final-card__actions">${service ? `<a class="btn btn--outline" href="${attr(service)}" target="_blank" rel="noopener noreferrer" data-testid="final-service-link">🌐 서비스 열기<span class="sr-only"> (새 창)</span></a>` : entry.localOnly ? '<span class="badge badge--soft">💻 로컬 실행 작품</span>' : '<span class="field__hint">서비스 링크 없음</span>'}${entry.scoreBlocked ? '' : `<a class="btn btn--festa" href="${attr(`${listPath}?entry=${encodeURIComponent(entry.id)}`)}" target="_blank" rel="noopener" data-testid="final-score-link">${done ? '평가 수정' : '평가하기'}<span class="sr-only"> (새 창)</span></a>`}</div></li>`;
+      }).join('')}</ol></section>`;
+      bindSignout();
+      return;
+    }
+    if (memberMode && focusEntry) selectedId = focusEntry;
     if (!entries.some((entry) => entry.id === selectedId)) {
       selectedId = entries.find((entry) => !entry.scoreBlocked && !validFestaScores(entry.myScores))?.id || entries[0]?.id;
     }
     const current = entries.find((entry) => entry.id === selectedId);
-    root.innerHTML = `${jurorHeader(session, memberMode, runId)}<section class="card fj-stack"><div class="fj-head"><h3>작품 목록</h3><span data-testid="juror-progress" class="festa-total">평가 ${completed} / ${eligible.length}건 완료</span></div><div class="fj-progress"><progress max="${Math.max(1, eligible.length)}" value="${completed}" aria-label="평가 완료 현황"></progress><p class="fj-note">현재 작품은 분홍 테두리, 완료 작품은 초록색으로 표시됩니다. 여러 명의 평가 점수는 작품별 평균 점수로 자동 계산됩니다.</p></div><nav class="fj-entry-nav" aria-label="심사할 작품 선택" data-testid="juror-entry-list">${entries.map((entry, index) => {
+    if (memberMode && focusEntry) {
+      root.innerHTML = current
+        ? `<div class="fj-final-focus">${detailHtml(current)}<div class="fj-actions"><button type="button" class="btn btn--quiet" data-testid="final-close-window">평가 창 닫기</button></div></div>`
+        : `<p class="notice notice--err" role="alert">평가할 작품을 찾을 수 없습니다. 목록 화면에서 다시 열어 주세요.</p>`;
+      root.querySelector('[data-testid="final-close-window"]')?.addEventListener('click', async () => {
+        if (drafts.size && !await confirmModal({ title: '저장하지 않은 점수가 있습니다', body: '창을 닫으면 아직 저장하지 않은 입력은 사라집니다.', confirmLabel: '창 닫기' })) return;
+        window.close();
+        // 브라우저가 스크립트로 창 닫기를 막으면 목록으로 이동합니다.
+        setTimeout(() => { if (!window.closed) window.location.hash = runId ? `#/festa/rehearsal/${encodeURIComponent(runId)}/final` : '#/festa/jury/final'; }, 200);
+      });
+    } else root.innerHTML = `${jurorHeader(session, memberMode, runId)}<section class="card fj-stack"><div class="fj-head"><h3>작품 목록</h3><span data-testid="juror-progress" class="festa-total">평가 ${completed} / ${eligible.length}건 완료</span></div><div class="fj-progress"><progress max="${Math.max(1, eligible.length)}" value="${completed}" aria-label="평가 완료 현황"></progress><p class="fj-note">현재 작품은 분홍 테두리, 완료 작품은 초록색으로 표시됩니다. 여러 명의 평가 점수는 작품별 평균 점수로 자동 계산됩니다.</p></div><nav class="fj-entry-nav" aria-label="심사할 작품 선택" data-testid="juror-entry-list">${entries.map((entry, index) => {
       const done = !entry.scoreBlocked && validFestaScores(entry.myScores);
       const active = entry.id === selectedId;
       return `<button type="button" class="fj-entry-choice ${done ? 'is-complete' : 'is-unscored'}${active ? ' is-current' : ''}" data-juror-entry="${attr(entry.id)}" ${active ? 'aria-current="step"' : ''}><span class="fj-entry-choice__title">${memberMode ? `발표 ${index + 1}. ` : `${index + 1}. `}${esc(entry.title)}</span><span class="fj-entry-choice__status">${active ? '현재 · ' : ''}${entry.scoreBlocked ? '평가 제외' : done ? '✓ 평가 완료' : '○ 미평가'}</span></button>`;
@@ -1520,13 +1543,16 @@ export async function festaJurorView(mount, { invite, memberMode = false, runId 
       form.querySelector('fieldset').disabled = true;
       statusText(status, '점수를 저장하고 있습니다.');
       try {
-        if (memberMode) await request(`${memberBase}/member-score`, { entryId: current.id, scores, expectedMemberId: session.judgeId });
+        if (memberMode) {
+          await request(`${memberBase}/member-score`, { entryId: current.id, scores, expectedMemberId: session.judgeId });
+          try { localStorage.setItem('festa-final-saved', `${current.id}:${Date.now()}`); } catch { /* 저장소를 쓸 수 없으면 포커스 때 갱신 */ }
+        }
         else await jury('score', { ...access(), entryId: current.id, scores });
         current.myScores = scores;
         drafts.delete(current.id);
         saving = false;
         render();
-        statusText(root.querySelector('[data-score-status]'), `합계 ${totalOf(scores)}점으로 저장했습니다. 평가 중에는 수정할 수 있습니다.${memberMode && root.querySelector('[data-testid="final-next-entry"]:not([disabled])') ? ' [다음 발표 →]를 눌러 다음 작품을 심사해 주세요.' : ''}`);
+        statusText(root.querySelector('[data-score-status]'), `합계 ${totalOf(scores)}점으로 저장했습니다. 평가 중에는 수정할 수 있습니다.${memberMode && focusEntry ? ' 창을 닫고 목록에서 다음 작품을 평가해 주세요.' : ''}`);
       } catch (error) {
         saving = false;
         if (memberMode && error.status === 401) { await refreshSession(); showMemberLogin('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.'); }
@@ -1549,7 +1575,7 @@ export async function festaJurorView(mount, { invite, memberMode = false, runId 
     const position = list.findIndex((item) => item.id === entry.id);
     const prev = position > 0 ? list[position - 1] : null;
     const next = position >= 0 && position < list.length - 1 ? list[position + 1] : null;
-    const stepNav = memberMode ? `<div class="fj-head" data-testid="final-step-nav"><button type="button" class="btn btn--outline btn--sm" data-step-entry="${attr(prev?.id || '')}" ${prev ? '' : 'disabled'}>← 이전 발표</button><span class="festa-total">발표 순서 ${position + 1} / ${list.length}</span><button type="button" class="btn btn--outline btn--sm" data-step-entry="${attr(next?.id || '')}" data-testid="final-next-entry" ${next ? '' : 'disabled'}>다음 발표 →</button></div>` : '';
+    const stepNav = memberMode && !focusEntry ? `<div class="fj-head" data-testid="final-step-nav"><button type="button" class="btn btn--outline btn--sm" data-step-entry="${attr(prev?.id || '')}" ${prev ? '' : 'disabled'}>← 이전 발표</button><span class="festa-total">발표 순서 ${position + 1} / ${list.length}</span><button type="button" class="btn btn--outline btn--sm" data-step-entry="${attr(next?.id || '')}" data-testid="final-next-entry" ${next ? '' : 'disabled'}>다음 발표 →</button></div>` : '';
     return `<article class="card fj-stack" data-testid="juror-entry-detail">${stepNav}${runId ? `<p class="badge badge--gold">연습용 · ${entry.rehearsal?.sample ? '가상 작품' : '실제 Camp 작품 사본'}</p>` : ''}<div>${memberMode ? `<p class="badge badge--gold" data-testid="final-presentation-no">발표 ${position + 1}번</p>` : ''}<h2 class="page-title" style="font-size:2.3rem">${esc(entry.title)}</h2><p class="page-sub">${esc(entry.author?.name || '')} · ${esc(institutionOf(entry) || entry.author?.institution || '')}</p></div>${linksHtml(entry)}<section aria-label="작품 설명"><h3>📝 작품 설명</h3><div class="fj-description" data-testid="juror-description">${esc(entry.description)}</div></section><section aria-label="첨부 자료"><h3 style="margin-bottom:var(--space-3)">📎 첨부 자료</h3>${filesHtml(entry, memberMode ? '' : accessQuery(), memberMode ? `${memberBase}/member-file` : '/festa/jury/file')}</section>${entry.scoreBlocked ? `<p class="notice notice--info" data-testid="juror-score-blocked">${esc(entry.scoreBlocked)}</p>` : `<form data-testid="juror-score-form" data-entry-id="${attr(entry.id)}"><fieldset style="border:0;padding:0;margin:0;min-width:0"><legend style="font-size:1.9rem;font-weight:700">${stored ? '저장한 평가 수정' : '작품 평가'} · 총 100점</legend><div class="fj-score-rows">${RUBRIC.map((rule, index) => `<div class="fj-score-row"><label for="jurorScore${index}"><span class="field__label">${rule.name} · ${rule.max}점</span><span class="field__hint" id="jurorScoreHelp${index}">${rule.description}</span></label><input class="input" id="jurorScore${index}" name="score${index}" type="number" min="0" max="${rule.max}" step="1" inputmode="numeric" required value="${attr(raw[index])}" aria-describedby="jurorScoreHelp${index}" /></div>`).join('')}</div><div class="fj-head" style="margin-top:var(--space-4)"><p class="fj-score-total" data-testid="juror-score-total" aria-live="polite">${total === null ? '네 항목의 점수를 모두 입력해 주세요.' : `합계 ${total} / 100점`}</p><button class="btn btn--primary" type="submit" data-testid="juror-score-save">${stored ? '평가 수정 저장' : '평가 저장'}</button></div></fieldset><p data-score-status role="status" aria-live="polite" style="margin-top:var(--space-3)">${draft ? '입력한 점수는 아직 저장되지 않았습니다.' : stored ? '저장된 평가입니다. 평가가 열려 있는 동안 수정할 수 있습니다.' : '0점도 입력할 수 있습니다. 빈 항목은 미평가로 남습니다.'}</p></form>`}</article>`;
   };
   const loadSession = async () => {
@@ -1562,6 +1588,19 @@ export async function festaJurorView(mount, { invite, memberMode = false, runId 
     if (!memberMode && next.completion && next.status !== 'open') step = 'completed';
     render();
   };
+  if (memberMode && !focusEntry) {
+    // 새 창에서 평가를 저장하고 돌아오면 목록의 평가 상태를 다시 읽습니다.
+    let refreshing = false;
+    const refreshList = async () => {
+      if (!root.isConnected) { window.removeEventListener('focus', refreshList); window.removeEventListener('storage', onStorage); return; }
+      if (refreshing || saving || !session || session.codeRequired || session.excluded) return;
+      refreshing = true;
+      try { await loadSession(); } catch { /* 다음 포커스 때 다시 시도 */ } finally { refreshing = false; }
+    };
+    const onStorage = (event) => { if (event.key === 'festa-final-saved') refreshList(); };
+    window.addEventListener('focus', refreshList);
+    window.addEventListener('storage', onStorage);
+  }
   if (sharedPanel && !memberMode) showUnlock();
   else try { await loadSession(); } catch (error) {
     if (memberMode && error.status !== 401) root.innerHTML = `<p class="notice notice--err" data-testid="member-final-unavailable" role="alert">${esc(error.message)}</p>`;

@@ -381,7 +381,7 @@ try {
     await finalPage.goto(`${origin}/#/festa/jury/final`);
     await finalPage.getByTestId('juror-identity').getByText('본선 참여 회원').waitFor();
     assert.equal(await finalPage.locator('[name=pin]').count(), 0);
-    assert.equal(await finalPage.locator('[data-juror-entry]').count(), 6);
+    assert.equal(await finalPage.locator('[data-final-entry]').count(), 6);
     await apiClick(westPage, 'logout', () => westPage.getByTestId('juror-signout').click());
     assert.equal((await westContext.request.get(`${origin}/api/festa/jury/member-final`)).status(), 200);
     await westContext.close();
@@ -412,22 +412,39 @@ try {
     await memberPage.locator('[data-final-unlock-status].notice--err').waitFor();
     await memberPage.getByTestId('final-code-entry').fill('246810');
     await apiClick(memberPage, 'member-final/unlock', () => memberPage.locator('[data-testid=final-code-form] button').click());
-    await memberPage.getByTestId('juror-score-form').waitFor();
+    // 목록: 발표 순서대로 제목·서비스 링크·[평가하기]
+    await memberPage.getByTestId('final-entry-list').waitFor();
     assert.ok(memberPage.url().endsWith('#/festa/jury/final'));
-    await memberPage.getByTestId('final-presentation-no').getByText('발표 1번').waitFor();
+    assert.equal(await memberPage.locator('[data-final-entry]').count(), 6);
+    assert.equal(await memberPage.getByTestId('final-service-link').first().getAttribute('target'), '_blank');
     assert.equal(await memberPage.locator('[name=pin]').count(), 0);
     assert.equal(await memberPage.getByTestId('juror-signout').count(), 0);
-    const fileUrl = new URL(await memberPage.getByTestId('jury-file').getAttribute('href'), origin).href;
+    assert.ok(await memberPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '모바일 가로 넘침 없음');
+    // [평가하기]는 새 창에서 한 작품 평가 화면을 엽니다.
+    const [scorePage] = await Promise.all([
+      memberContext.waitForEvent('page'),
+      memberPage.getByTestId('final-score-link').first().click(),
+    ]);
+    scorePage.on('pageerror', (error) => errors.push(error.message));
+    await scorePage.getByTestId('juror-score-form').waitFor();
+    assert.ok(scorePage.url().includes(`?entry=${entries[0].id}`));
+    await scorePage.getByTestId('final-presentation-no').getByText('발표 1번').waitFor();
+    assert.equal(await scorePage.locator('[data-juror-entry]').count(), 0, '평가 창에는 한 작품만');
+    assert.ok(await scorePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    const fileUrl = new URL(await scorePage.getByTestId('jury-file').getAttribute('href'), origin).href;
     assert.ok(fileUrl.includes('/jury/member-file/'));
     assert.equal((await memberContext.request.get(fileUrl)).status(), 200);
     const anonymous = await browser.newContext();
     assert.equal((await anonymous.request.get(fileUrl)).status(), 401);
     await anonymous.close();
-    for (let i = 0; i < 4; i += 1) await memberPage.locator(`[name=score${i}]`).fill('0');
-    await apiClick(memberPage, 'member-score', () => memberPage.getByTestId('juror-score-save').click());
+    for (let i = 0; i < 4; i += 1) await scorePage.locator(`[name=score${i}]`).fill('0');
+    await apiClick(scorePage, 'member-score', () => scorePage.getByTestId('juror-score-save').click());
+    await scorePage.locator('[name=score0]').fill('1');
+    await apiClick(scorePage, 'member-score', () => scorePage.getByTestId('juror-score-save').click());
+    await memberPage.bringToFront();
     await memberPage.getByTestId('juror-progress').getByText('평가 1 / 6건 완료').waitFor();
-    await memberPage.locator('[name=score0]').fill('1');
-    await apiClick(memberPage, 'member-score', () => memberPage.getByTestId('juror-score-save').click());
+    await memberPage.locator(`[data-final-entry="${entries[0].id}"]`).getByText('✓ 1점').waitFor();
+    await scorePage.close();
     const privateSession = await (await memberContext.request.get(`${origin}/api/festa/jury/member-final`)).json();
     assert.equal(privateSession.entries[0].myScores[0], 1);
     assert.ok(privateSession.entries.every((entry) => !('average' in entry) && !('email' in entry.author)));
