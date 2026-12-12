@@ -302,7 +302,7 @@ function adminPanel(state, key) {
   return {
     key, label: JURY_LABELS[key], status: panel.status, entryIds: [...panel.entryIds],
     ...(key === 'final' ? { memberVoting: true, participants, minimumBallots: 1,
-      hasAccessCode: Boolean(panel.accessCode?.lookup), accessCodeUpdatedAt: panel.accessCode?.updatedAt || null,
+      readiness: finalReadiness(state, panel.entryIds), resetAt: panel.resetAt || null,
       finalistEmails: [...finalistEmails(entries)] } : {}),
     judges: panel.judges.map((judge) => {
       const comp = panel.completions?.[judge.id];
@@ -537,6 +537,12 @@ async function changeStatus(request, env, member, cors) {
       draftOnly(panel);
       if (current.phase === 'open') fail(409, '출품 접수를 수동 마감한 뒤 심사를 시작하세요.');
       const entries = entryList(current, key, panel.entryIds, true);
+      if (key === 'final') {
+        const blocked = finalReadiness(current, panel.entryIds).filter((row) => !row.ok);
+        if (blocked.length) {
+          fail(409, `평가할 수 없는 본선 작품이 있습니다. ${blocked.map((row) => `발표 ${row.order}번 “${row.title || row.entryId}”: ${row.issues.join(' ')}`).join(' / ')}`);
+        }
+      }
       if (key !== 'final') {
         const hasValidAccess = (judge) => !judge.revoked && (
           Boolean(judge.tokenHash && judge.pinHash && judge.expiresAt > Date.now())
@@ -1075,56 +1081,61 @@ function finalistEmails(entries) {
   return new Set(entries.map((entry) => normEmail(entry.author?.email)).filter(Boolean));
 }
 const FINALIST_MESSAGE = '본선 경연 참가자는 본선 심사에 참여할 수 없습니다.';
-const FINAL_CODE_MESSAGE = '본선 심사 코드(숫자 6자리)를 입력해 주세요.';
-
-async function setFinalCode(request, env, member, cors) {
-  requireAdmin(member);
-  const body = await jsonBody(request);
-  if (typeof body.pin !== 'string' || !/^\d{6}$/.test(body.pin)) fail(400, '본선 심사 코드는 숫자 6자리로 입력하세요.');
-  const lookup = await privateSelector(env, 'final-code', 'final', body.pin);
-  const { state } = await updateState(env, (current) => {
-    const panel = panelOf(current, 'final', true);
-    if (panel.status === 'closed' || current.awardsPublication) fail(409, '마감된 본선 평가의 심사 코드는 변경할 수 없습니다.');
-    // 코드를 바꾸면 이전 코드로 입장한 기기는 새 코드로 다시 입장해야 합니다.
-    panel.accessCode = { lookup, version: crypto.randomUUID(), updatedAt: new Date().toISOString() };
-  });
-  return reply({ panel: adminPanel(state, 'final') }, 200, cors);
-}
-
-/** 코드가 설정된 본선에서 이 회원이 현재 코드로 입장했는지 확인합니다. */
-async function finalCodeAccepted(request, env, panel, identity) {
-  if (!panel.accessCode?.lookup) return true;
-  const session = await readSession(cookieValue(request.headers.get('Cookie'), 'fj_final'), env);
-  return Boolean(session && session.purpose === 'festa-final-code' && session.panel === 'final'
-    && session.sub === identity.id && session.version === panel.accessCode.version && session.exp > Date.now());
-}
 
 async function finalGate(request, env, state, panel, identity) {
   const entries = entryList(state, 'final', panel.entryIds);
   if (finalistEmails(entries).has(identity.email)) fail(403, FINALIST_MESSAGE);
-  if (!await finalCodeAccepted(request, env, panel, identity)) fail(403, FINAL_CODE_MESSAGE);
 }
 
-async function memberFinalUnlock(request, env, member, cors) {
-  const identity = await memberIdentity(env, member);
+/** 평가 시작 전 작품별로 실제 평가가 가능한지 다시 점검합니다. */
+function validHttpUrl(value) {
+  try { const url = new URL(String(value || '')); return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password; } catch { return false; }
+}
+export function finalReadiness(state, entryIds) {
+  const byId = new Map((Array.isArray(state.entries) ? state.entries : []).map((entry) => [entry.id, entry]));
+  const owners = new Map();
+  for (const id of entryIds) {
+    const owner = normEmail(byId.get(id)?.author?.email);
+    if (owner) owners.set(owner, (owners.get(owner) || 0) + 1);
+  }
+  return entryIds.map((id, index) => {
+    const entry = byId.get(id);
+    const issues = [];
+    if (!entry) return { entryId: id, order: index + 1, title: '', ok: false, issues: ['작품을 찾을 수 없습니다.'] };
+    if (!String(entry.title || '').trim()) issues.push('작품명이 없습니다.');
+    if (!Object.values(INSTITUTIONS).includes(entryInstitution(entry))) issues.push('참가 기관이 지정되지 않았습니다.');
+    const owner = normEmail(entry.author?.email);
+    if (!owner) issues.push('제출자 정보가 없습니다.');
+    else if (owners.get(owner) > 1) issues.push('같은 제출자의 작품이 중복 선정되었습니다.');
+    const hasService = validHttpUrl(entry.deployUrl);
+    const hasMaterial = validHttpUrl(entry.githubUrl) || (Array.isArray(entry.files) && entry.files.length > 0);
+    if (!hasService && !hasMaterial) issues.push('서비스 링크·GitHub·첨부 자료가 모두 없어 평가할 수 없습니다.');
+    return { entryId: id, order: index + 1, title: String(entry.title || ''), ok: !issues.length, issues,
+      hasService, localOnly: Boolean(entry.localOnly) };
+  });
+}
+
+async function resetFinal(request, env, member, cors) {
+  requireAdmin(member);
   const body = await jsonBody(request);
-  // 경연장에서는 여러 심사위원이 같은 인터넷 주소를 쓰므로, 실패 횟수는 로그인 회원별로 셉니다.
-  // 전체 시도 상한(10분 100회)은 그대로 적용되어 6자리 코드를 무작위로 맞히기 어렵습니다.
-  const source = await privateSelector(env, 'source', 'final', identity.id);
-  const { state } = await readState(env);
-  const panel = panelOf(state, 'final');
-  if (panel.status !== 'open' || state.awardsPublication) fail(409, '현재 진행 중인 본선 경연 심사가 아닙니다.');
-  if (finalistEmails(entryList(state, 'final', panel.entryIds)).has(identity.email)) fail(403, FINALIST_MESSAGE);
-  if (!panel.accessCode?.lookup) fail(409, '아직 본선 심사 코드가 설정되지 않았습니다. 운영자에게 문의해 주세요.');
-  checkRate((await readRate(env, 'final')).rate, source);
-  const lookup = typeof body.pin === 'string' && /^\d{6}$/.test(body.pin)
-    ? await privateSelector(env, 'final-code', 'final', body.pin) : null;
-  if (!lookup || !safeEqual(lookup, panel.accessCode.lookup)) return recordCodeFailure(env, 'final', source);
-  const expiresAt = Date.now() + SESSION_TTL;
-  const session = await signSession({ sub: identity.id, purpose: 'festa-final-code', panel: 'final',
-    version: panel.accessCode.version, exp: expiresAt }, env);
-  return reply({ ok: true, panel: 'final', expiresAt }, 200,
-    { ...cors, 'Set-Cookie': juryCookie(request, 'final', session, expiresAt) });
+  if (body.confirm !== true) fail(400, '본선 평가 초기화를 확인해 주세요.');
+  const { state } = await updateState(env, (current) => {
+    const panel = panelOf(current, 'final', true);
+    // 마감 때 자동 공개된 수상 결과도 함께 내립니다(화면에서 별도로 확인받습니다).
+    delete current.awardsPublication;
+    // 대상 작품과 발표 순서는 유지하고, 저장된 평가와 진행 상태만 처음으로 돌립니다.
+    panel.status = 'draft';
+    panel.scores = [];
+    panel.memberScores = [];
+    panel.manualScores = [];
+    delete panel.adminPreviews;
+    delete panel.completions;
+    delete panel.openedAt;
+    delete panel.closedAt;
+    delete panel.accessCode;
+    panel.resetAt = new Date().toISOString();
+  });
+  return reply({ panel: adminPanel(state, 'final') }, 200, cors);
 }
 
 async function memberIdentity(env, member) {
@@ -1156,9 +1167,6 @@ async function memberFinal(request, env, member, cors) {
   if (panel.status === 'open') {
     if (finalistEmails(entryList(state, 'final', panel.entryIds)).has(identity.email)) {
       return reply({ ...base, excluded: true, message: FINALIST_MESSAGE }, 200, cors);
-    }
-    if (!await finalCodeAccepted(request, env, panel, identity)) {
-      return reply({ ...base, codeRequired: true, message: FINAL_CODE_MESSAGE }, 200, cors);
     }
   }
   const entries = panel.status === 'open' ? entryList(state, 'final', panel.entryIds) : [];
@@ -1361,8 +1369,7 @@ export async function handleJury(request, env, { path, member, cors = {} }) {
     if (path === '/festa/jury/prelim/complete') return prelimComplete(request, env, member, cors);
     if (path === '/festa/jury/complete') return pinComplete(request, env, cors);
     if (path === '/festa/jury/member-score') return memberScore(request, env, member, cors);
-    if (path === '/festa/jury/member-final/unlock') return memberFinalUnlock(request, env, member, cors);
-    if (path === '/festa/jury/final-code') return setFinalCode(request, env, member, cors);
+    if (path === '/festa/jury/final-reset') return resetFinal(request, env, member, cors);
     if (path === '/festa/jury/panel') return configure(request, env, member, cors);
     if (path === '/festa/jury/judge') return saveJudge(request, env, member, cors);
     if (path === '/festa/jury/judge/remove') return removeJudge(request, env, member, cors);
