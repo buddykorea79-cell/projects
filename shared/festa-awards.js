@@ -215,6 +215,7 @@ function fingerprint(state) {
   const ids = Array.isArray(panel?.entryIds) ? panel.entryIds : [];
   return JSON.stringify({
     status: panel?.status, entryIds: [...ids].sort(),
+    excludedJudges: [...finalExclusions(panel).keys()].sort(),
     judges: (Array.isArray(panel?.judges) ? panel.judges : []).map((judge) => ({ id: String(judge?.id || ''), email: normEmail(judge?.email) })).sort((a, b) => a.id.localeCompare(b.id)),
     scores: (Array.isArray(panel?.scores) ? panel.scores : []).map((row) => ({ judgeId: row?.judgeId, entryId: row?.entryId, scores: row?.scores }))
       .sort((a, b) => `${a.judgeId}:${a.entryId}`.localeCompare(`${b.judgeId}:${b.entryId}`)),
