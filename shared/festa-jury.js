@@ -3,7 +3,7 @@ import { readState, updateState, fail, reply, jsonBody, requireAdmin, entryInsti
   judgeCanScore, validJuryScores as validScores, validRawJuryScores as validRawScores,
   convertRawJuryScores as convertRawScores, deriveRawJuryScores as deriveRawScores } from './festa.js';
 import { normEmail, hashPassword, verifyPassword, signSession, readSession, cookieValue, safeEqual, sessionSecret, conditionFor, readMembers } from './auth.js';
-import { publishClosedFinalIfReady, finalBallots } from './festa-awards.js';
+import { publishClosedFinalIfReady, finalBallots, finalExclusions } from './festa-awards.js';
 
 export const JURY_KEYS = ['mois', 'iwest', 'final'];
 export const PRELIM_KEYS = ['mois', 'iwest'];
@@ -263,12 +263,51 @@ function adminTestsSummary(panel) {
   }).filter(Boolean);
 }
 
+const koName = (a, b) => String(a.name || a.email || '').localeCompare(String(b.name || b.email || ''), 'ko')
+  || String(a.email || '').localeCompare(String(b.email || ''));
+
+/** 본선 심사자별 현황: 집계에 반영된 평가자와 제외된 평가자를 함께 성명 가나다순으로 돌려줍니다. */
+function finalJudgeRoster(panel, entries, ballots) {
+  const excluded = finalExclusions(panel);
+  const people = new Map();
+  for (const row of [...ballots.rows, ...ballots.excludedRows]) {
+    const key = String(row.email).toLowerCase();
+    const person = people.get(key) || {
+      key, name: '', email: row.manual ? '' : row.email,
+      kind: row.manual ? 'manual' : row.member ? 'member' : 'judge',
+      finalist: false, excluded: false, reason: '', excludedAt: null,
+      lastScoredAt: null, scores: new Map(),
+    };
+    if (row.name && (!person.name || row.member)) person.name = String(row.name);
+    if (row.finalist) person.finalist = true;
+    if (row.updatedAt && (!person.lastScoredAt || row.updatedAt > person.lastScoredAt)) person.lastScoredAt = row.updatedAt;
+    person.scores.set(row.entryId, [...row.scores]);
+    people.set(key, person);
+  }
+  for (const [key, info] of excluded) {
+    const person = people.get(key);
+    if (person) Object.assign(person, { excluded: true, reason: info.reason, excludedAt: info.excludedAt });
+  }
+  return [...people.values()].map((person) => ({
+    key: person.key, name: person.name || (person.kind === 'manual' ? '수동 심사위원' : person.email),
+    email: person.email, kind: person.kind, finalist: person.finalist,
+    excluded: person.excluded || person.finalist,
+    reason: person.finalist ? '본선 경연 참가자 (자동 제외)' : person.reason,
+    excludedAt: person.excludedAt, lastScoredAt: person.lastScoredAt,
+    scoredCount: person.scores.size,
+    eligibleCount: entries.filter((entry) => normEmail(entry.author?.email) !== person.key).length,
+    scores: entries.filter((entry) => person.scores.has(entry.id))
+      .map((entry) => ({ entryId: entry.id, scores: person.scores.get(entry.id) })),
+  })).sort(koName);
+}
+
 function adminPanel(state, key) {
   const panel = panelOf(state, key);
   const entries = entryList(state, key, panel.entryIds);
   const manualRows = manualScoreRows(panel, entries);
+  const ballots = key === 'final' ? finalBallots(panel, entries) : null;
   let rows = key === 'final'
-    ? finalBallots(panel, entries).rows
+    ? ballots.rows
     : [...scoreRows(panel, entries), ...manualRows];
   const people = new Map();
   if (key === 'final') {
@@ -285,7 +324,7 @@ function adminPanel(state, key) {
     manual: Boolean(row.manual),
     scoredCount: rows.filter((score) => score.email === row.email).length,
     eligibleCount: entries.filter((entry) => normEmail(entry.author?.email) !== row.email).length,
-  }));
+  })).sort(koName);
   const manualJudgeMap = new Map();
   for (const row of manualRows) {
     const existing = manualJudgeMap.get(row.judgeId);
@@ -303,7 +342,7 @@ function adminPanel(state, key) {
     key, label: JURY_LABELS[key], status: panel.status, entryIds: [...panel.entryIds],
     ...(key === 'final' ? { memberVoting: true, participants, minimumBallots: 1,
       readiness: finalReadiness(state, panel.entryIds), resetAt: panel.resetAt || null,
-      finalistEmails: [...finalistEmails(entries)] } : {}),
+      finalistEmails: [...finalistEmails(entries)], judgeRoster: finalJudgeRoster(panel, entries, ballots) } : {}),
     judges: panel.judges.map((judge) => {
       const comp = panel.completions?.[judge.id];
       return {
@@ -1081,10 +1120,35 @@ function finalistEmails(entries) {
   return new Set(entries.map((entry) => normEmail(entry.author?.email)).filter(Boolean));
 }
 const FINALIST_MESSAGE = '본선 경연 참가자는 본선 심사에 참여할 수 없습니다.';
+const EXCLUDED_MESSAGE = '관리자가 이 계정을 본선 심사 대상에서 제외했습니다.';
 
 async function finalGate(request, env, state, panel, identity) {
   const entries = entryList(state, 'final', panel.entryIds);
   if (finalistEmails(entries).has(identity.email)) fail(403, FINALIST_MESSAGE);
+  if (finalExclusions(panel).has(identity.email)) fail(403, EXCLUDED_MESSAGE);
+}
+
+/** 관리자가 특정 평가자(참석자·심사자 등)를 본선 심사 집계에서 제외하거나 다시 포함합니다. */
+async function excludeFinalJudge(request, env, member, cors) {
+  requireAdmin(member);
+  const body = await jsonBody(request);
+  const key = typeof body.key === 'string' ? body.key.trim().toLowerCase() : '';
+  if (!key || key.length > 254) fail(400, '제외할 심사자를 선택하세요.');
+  const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 60) : '';
+  const { state } = await updateState(env, (current) => {
+    const panel = panelOf(current, 'final', true);
+    if (current.awardsPublication) fail(409, '수상 결과가 공개된 뒤에는 심사 제외를 변경할 수 없습니다.');
+    const list = (Array.isArray(panel.excludedJudges) ? panel.excludedJudges : []).filter((row) => row?.key !== key);
+    if (body.excluded === true) {
+      const entries = entryList(current, 'final', panel.entryIds);
+      const ballots = finalBallots(panel, entries);
+      const target = [...ballots.rows, ...ballots.excludedRows].find((row) => String(row.email).toLowerCase() === key);
+      if (!target) fail(404, '본선 평가 기록이 있는 심사자만 제외할 수 있습니다.');
+      list.push({ key, name: String(target.name || ''), reason: reason || '심사 제외 대상', excludedAt: new Date().toISOString(), by: normEmail(member.email) });
+    } else if (body.excluded !== false) fail(400, '제외 여부를 선택하세요.');
+    panel.excludedJudges = list;
+  });
+  return reply({ ok: true, panel: adminPanel(state, 'final') }, 200, cors);
 }
 
 /** 평가 시작 전 작품별로 실제 평가가 가능한지 다시 점검합니다. */
@@ -1130,6 +1194,7 @@ async function resetFinal(request, env, member, cors) {
     panel.manualScores = [];
     delete panel.adminPreviews;
     delete panel.completions;
+    delete panel.excludedJudges;
     delete panel.openedAt;
     delete panel.closedAt;
     delete panel.accessCode;
@@ -1167,6 +1232,9 @@ async function memberFinal(request, env, member, cors) {
   if (panel.status === 'open') {
     if (finalistEmails(entryList(state, 'final', panel.entryIds)).has(identity.email)) {
       return reply({ ...base, excluded: true, message: FINALIST_MESSAGE }, 200, cors);
+    }
+    if (finalExclusions(panel).has(identity.email)) {
+      return reply({ ...base, excluded: true, message: EXCLUDED_MESSAGE }, 200, cors);
     }
   }
   const entries = panel.status === 'open' ? entryList(state, 'final', panel.entryIds) : [];
@@ -1210,6 +1278,7 @@ async function memberScore(request, env, member, cors) {
     if (panel.status !== 'open' || state.awardsPublication) fail(409, '현재 진행 중인 2차 본선 평가가 아닙니다.');
     if (!panel.entryIds.includes(body.entryId)) fail(403, '본선에 선정된 작품만 평가할 수 있습니다.');
     if (finalistEmails(entryList(state, 'final', panel.entryIds)).has(identity.email)) fail(403, FINALIST_MESSAGE);
+    if (finalExclusions(panel).has(identity.email)) fail(403, EXCLUDED_MESSAGE);
     const entry = state.entries.find((row) => row.id === body.entryId);
     if (!entry || !judgeCanScore(identity, entry)) fail(403, '자신의 작품은 평가할 수 없습니다.');
     panel.memberScores ??= [];
@@ -1370,6 +1439,7 @@ export async function handleJury(request, env, { path, member, cors = {} }) {
     if (path === '/festa/jury/complete') return pinComplete(request, env, cors);
     if (path === '/festa/jury/member-score') return memberScore(request, env, member, cors);
     if (path === '/festa/jury/final-reset') return resetFinal(request, env, member, cors);
+    if (path === '/festa/jury/final-exclude') return excludeFinalJudge(request, env, member, cors);
     if (path === '/festa/jury/panel') return configure(request, env, member, cors);
     if (path === '/festa/jury/judge') return saveJudge(request, env, member, cors);
     if (path === '/festa/jury/judge/remove') return removeJudge(request, env, member, cors);

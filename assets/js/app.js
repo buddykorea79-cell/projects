@@ -10,7 +10,7 @@ import { homeView } from './views/home.js';
 import { festaView, festaAdminView, festaAdminEntryView } from './views/festa.js';
 import { festaPracticeView } from './views/festa-practice.js';
 import { festaJuryAdminView, festaJurorView, festaMemberFinalView, festaPrelimView } from './views/festa-jury.js';
-import { festaFirstTallyView, festaPrelimResultsView, festaFinalTallyView } from './views/festa-tally.js';
+import { festaFirstTallyView, festaPrelimResultsView, festaFinalTallyView, festaFinalJudgesView } from './views/festa-tally.js';
 import { festaRehearsalAdminView } from './views/festa-rehearsal.js';
 import { festaAwardsAdminView, festaAwardsView } from './views/festa-awards.js';
 import { projectView, submitView } from './views/project.js';
@@ -219,6 +219,7 @@ function registerRoutes() {
   R.route('/admin/festa/tally/first', view(festaFirstTallyView, { admin: true }));
   R.route('/admin/festa/prelim-results', view(festaPrelimResultsView, { admin: true }));
   R.route('/admin/festa/tally/final', view(festaFinalTallyView, { admin: true }));
+  R.route('/admin/festa/tally/final/judges', view(festaFinalJudgesView, { admin: true }));
   R.route('/festa/prelim/:panel', view(festaPrelimView));
   R.route('/festa/jury/final', view(festaMemberFinalView));
   R.route('/festa/jury/:invite', view(festaJurorView, { publicPage: true }));

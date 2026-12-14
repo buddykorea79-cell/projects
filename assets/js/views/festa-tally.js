@@ -763,6 +763,7 @@ export async function festaFinalTallyView(mount) {
         <div class="fj-actions">
           <a class="btn btn--outline btn--sm" href="#/admin/festa/jury?panel=final">본선 대상·평가 설정</a>
           <a class="btn btn--outline btn--sm" href="#/festa/jury/final">본선 심사 화면 테스트</a>
+          <a class="btn btn--outline btn--sm" href="#/admin/festa/tally/final/judges" data-testid="final-judges-link">심사자별 심사 현황</a>
           <a class="btn btn--outline btn--sm" href="#/admin/festa/awards">수상작 확정·발표</a>
           <button type="button" class="btn btn--quiet btn--sm" data-tally-refresh>진행 상황 새로고침</button>
         </div>
@@ -963,4 +964,120 @@ export async function festaFinalTallyView(mount) {
 
   try { await render(true); }
   catch (error) { if (root.isConnected) root.innerHTML = `<p class="notice notice--err">${esc(error.message)}</p>`; }
+}
+
+/* ------------------------------------------- 본선 심사자별 현황 -- */
+
+const KIND_LABELS = { member: '회원', judge: '심사위원', manual: '엑셀 수동심사' };
+const EXCLUDE_REASONS = ['참석자', '심사자', '관계자', '기타'];
+
+/** 본선 평가자를 성명 가나다순으로 보여 주고, 심사 제외 대상(참석자·심사자 등)을 집계에서 빼거나 되돌립니다. */
+export async function festaFinalJudgesView(mount) {
+  const root = shell(mount, 'tally-final', '심사자별 본선 심사 현황', '본선 평가에 참여한 심사자별 진행 상황과 점수를 성명 가나다순으로 확인합니다. 참석자·심사자 등 심사 제외 대상은 집계에서 제외할 수 있습니다.');
+  if (!isAdmin()) { root.innerHTML = '<p class="notice notice--err">관리자만 이용할 수 있습니다.</p>'; return; }
+  let showScores = false;
+  let data = null;
+  let published = false;
+
+  const load = async () => {
+    const [admin, awards] = await Promise.all([api('/festa/jury/admin'), api('/festa/awards/preview').catch(() => null)]);
+    data = admin;
+    published = Boolean(awards?.published);
+  };
+
+  const render = () => {
+    if (!root.isConnected) return;
+    const entries = Array.isArray(data.entries) ? data.entries : [];
+    const panel = (data.panels || []).find((p) => p.key === 'final') || { entryIds: [], judgeRoster: [], status: 'draft' };
+    const targets = panel.entryIds.map((id) => entries.find((e) => e.id === id)).filter(Boolean);
+    const roster = (Array.isArray(panel.judgeRoster) ? [...panel.judgeRoster] : [])
+      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko'));
+    const active = roster.filter((p) => !p.excluded);
+    const excluded = roster.filter((p) => p.excluded);
+    const locked = published;
+    const cell = (person, entry) => {
+      if (normOwner(entry) === person.key) return '<td class="field__hint">본인 작품</td>';
+      const row = person.scores.find((s) => s.entryId === entry.id);
+      if (!row) return '<td><span class="field__hint">미평가</span></td>';
+      return `<td>${showScores ? `<strong>${totalOf(row.scores) ?? '—'}</strong><br><span class="field__hint">${row.scores.join('·')}</span>` : '<span class="badge badge--open">✓</span>'}</td>`;
+    };
+    const rowHtml = (person, idx) => {
+      const done = person.eligibleCount > 0 && person.scoredCount >= person.eligibleCount;
+      const status = person.excluded
+        ? `<span class="badge badge--closed">심사 제외</span><br><span class="field__hint">${esc(person.reason || '')}</span>`
+        : done ? '<span class="badge badge--open">✓ 전체 완료</span>' : '<span class="badge badge--gold">진행 중</span>';
+      let action = '';
+      if (person.finalist) action = '<span class="field__hint">자동 제외</span>';
+      else if (locked) action = '<span class="field__hint">결과 공개됨</span>';
+      else if (person.excluded) action = `<button type="button" class="btn btn--quiet btn--sm" data-include="${attr(person.key)}" data-testid="judge-include">제외 취소</button>`;
+      else action = `<div class="fj-actions" style="flex-wrap:nowrap"><select class="input" style="min-width:8.5rem;padding:4px 28px 4px 10px" data-reason-for="${attr(person.key)}" aria-label="제외 사유">${EXCLUDE_REASONS.map((r) => `<option value="${attr(r)}">${esc(r)}</option>`).join('')}</select><button type="button" class="btn btn--danger btn--sm" data-exclude="${attr(person.key)}" data-testid="judge-exclude">심사 제외</button></div>`;
+      return `<tr data-judge-row="${attr(person.key)}"${person.excluded ? ' style="opacity:.65"' : ''}>
+        <td>${idx + 1}</td>
+        <td><strong>${esc(person.name)}</strong><br><span class="field__hint">${esc(person.email || KIND_LABELS[person.kind] || '')}</span></td>
+        <td style="white-space:nowrap">${esc(KIND_LABELS[person.kind] || '')}</td>
+        <td>${esc(person.scoredCount)} / ${esc(person.eligibleCount)}건<br><span class="field__hint">${person.lastScoredAt ? esc(fmtDate(person.lastScoredAt, true)) : ''}</span></td>
+        ${targets.map((entry) => cell(person, entry)).join('')}
+        <td>${status}</td>
+        <td>${action}</td>
+      </tr>`;
+    };
+
+    root.innerHTML = `<div class="fj-head">
+        <div class="fj-actions" style="align-items:center">${badge(panel.status)}</div>
+        <div class="fj-actions">
+          <a class="btn btn--outline btn--sm" href="#/admin/festa/tally/final">← 본선 심사 현황</a>
+          <a class="btn btn--outline btn--sm" href="#/admin/festa/awards">수상작 확정·발표</a>
+          <button type="button" class="btn btn--quiet btn--sm" data-judges-refresh>새로고침</button>
+        </div>
+      </div>
+      <div class="stat-row">
+        ${stat(`${roster.length}명`, '본선 평가자')}
+        ${stat(`${active.length}명`, '집계 반영')}
+        ${stat(`${excluded.length}명`, '심사 제외')}
+        ${stat(`${active.filter((p) => p.eligibleCount > 0 && p.scoredCount >= p.eligibleCount).length}명`, '전체 평가 완료')}
+      </div>
+      <section class="card fj-stack" data-testid="final-judges">
+        <div class="fj-head">
+          <div>
+            <h2 class="page-title" style="font-size:2.1rem">👥 심사자별 본선 심사 현황 · 성명 가나다순</h2>
+            <p class="field__hint">참석자·심사자 등 심사 제외 대상이 평가한 경우 사유를 골라 [심사 제외]를 누르면 그 사람의 점수가 순위·수상 집계에서 빠집니다. 회원은 이후 본선 평가도 할 수 없습니다. [제외 취소]로 언제든 되돌릴 수 있습니다(수상 결과 공개 전까지). 본선 경연 참가자는 자동으로 제외됩니다.</p>
+          </div>
+          <label class="row" style="gap:6px;align-items:center"><input type="checkbox" data-show-scores ${showScores ? 'checked' : ''} data-testid="judges-show-scores" /> 점수 보기</label>
+        </div>
+        ${roster.length ? `<div class="fj-table-wrap"><table class="fj-table" data-testid="final-judges-table">
+          <thead><tr style="white-space:nowrap"><th>번호</th><th>성명</th><th>구분</th><th>평가 진행</th>${targets.map((entry, i) => `<th title="${attr(entry.title)}">${i + 1}. ${esc(entry.author?.name || entry.title)}</th>`).join('')}<th>상태</th><th>심사 제외</th></tr></thead>
+          <tbody>${roster.map(rowHtml).join('')}</tbody>
+        </table></div>` : '<p class="fj-note">아직 본선 평가를 저장한 심사자가 없습니다.</p>'}
+      </section>`;
+
+    root.querySelector('[data-judges-refresh]').addEventListener('click', () => refresh());
+    root.querySelector('[data-show-scores]')?.addEventListener('change', (event) => { showScores = event.currentTarget.checked; render(); });
+    root.querySelectorAll('[data-exclude]').forEach((btn) => btn.addEventListener('click', async () => {
+      const key = btn.dataset.exclude;
+      const person = roster.find((p) => p.key === key);
+      const reason = root.querySelector(`[data-reason-for="${CSS.escape(key)}"]`)?.value || '기타';
+      if (!await confirmModal({ title: `${person?.name || '심사자'}님을 심사에서 제외할까요?`, body: `사유: ${reason}\n이 심사자의 본선 점수 ${person?.scoredCount || 0}건이 순위·수상 집계에서 빠집니다. [제외 취소]로 되돌릴 수 있습니다.`, confirmLabel: '심사 제외', danger: true })) return;
+      await mutate({ key, excluded: true, reason }, '심사에서 제외했습니다.');
+    }));
+    root.querySelectorAll('[data-include]').forEach((btn) => btn.addEventListener('click', async () => {
+      await mutate({ key: btn.dataset.include, excluded: false }, '심사 제외를 취소했습니다.');
+    }));
+  };
+
+  const normOwner = (entry) => String(entry?.author?.email || '').trim().toLowerCase();
+
+  const mutate = async (body, message) => {
+    try {
+      const res = await api('/festa/jury/final-exclude', body);
+      data.panels = (data.panels || []).map((p) => (p.key === 'final' ? res.panel : p));
+      toastOk(message);
+      render();
+    } catch (error) { toastErr(error.message); }
+  };
+
+  const refresh = async () => {
+    try { await load(); render(); }
+    catch (error) { if (root.isConnected) root.innerHTML = `<p class="notice notice--err">${esc(error.message)}</p>`; }
+  };
+  await refresh();
 }

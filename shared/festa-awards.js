@@ -43,7 +43,19 @@ function recipient(row, award) {
   };
 }
 
-/** 기존 위원표와 회원표를 이메일·작품별 한 표로 합칩니다. 회원표는 같은 사람의 이전 위원표를 대체합니다. */
+/** 관리자가 본선 심사에서 제외한 평가자 목록(이메일 또는 수동심사 위원 번호 → 사유). */
+export function finalExclusions(panel) {
+  const list = Array.isArray(panel?.excludedJudges) ? panel.excludedJudges : [];
+  const map = new Map();
+  for (const row of list) {
+    const key = typeof row?.key === 'string' ? row.key.trim().toLowerCase() : '';
+    if (key) map.set(key, { key, name: String(row.name || ''), reason: String(row.reason || ''), excludedAt: row.excludedAt || null });
+  }
+  return map;
+}
+
+/** 기존 위원표와 회원표를 이메일·작품별 한 표로 합칩니다. 회원표는 같은 사람의 이전 위원표를 대체합니다.
+ * 본선 참가자와 관리자가 심사에서 제외한 평가자의 표는 rows 에서 빠지고 excludedRows 로만 돌려줍니다. */
 export function finalBallots(panel, entries) {
   const issues = [];
   const judges = Array.isArray(panel?.judges) ? panel.judges : [];
@@ -72,10 +84,17 @@ export function finalBallots(panel, entries) {
   const seenMembers = new Set();
   // 본선 경연 참가자는 심사에서 제외합니다. 참가자 계정의 회원표는 집계하지 않습니다.
   const finalists = new Set(entries.map((entry) => normEmail(entry.author?.email)).filter(Boolean));
+  const finalistRows = new Map();
   for (const row of Array.isArray(panel?.memberScores) ? panel.memberScores : []) {
     const email = normEmail(row?.email);
-    if (finalists.has(email)) continue;
     const entry = works.get(row?.entryId);
+    if (finalists.has(email)) {
+      if (entry && validScores(row?.scores) && email !== normEmail(entry.author?.email)) {
+        finalistRows.set(`${email}/${entry.id}`, { judgeId: String(row.memberId || ''), email, name: row.name || '', entryId: entry.id,
+          scores: [...row.scores], member: true, updatedAt: row.updatedAt || null, finalist: true });
+      }
+      continue;
+    }
     const unique = `${email}/${row?.entryId}`;
     if (!/^fm_[a-f0-9]{64}$/.test(row?.memberId) || typeof row.memberCreatedAt !== 'string'
         || !entry || !judgeCanScore({ id: row.memberId, email }, entry) || !validScores(row?.scores) || seenMembers.has(unique)) {
@@ -84,7 +103,7 @@ export function finalBallots(panel, entries) {
     }
     seenMembers.add(unique);
     ballots.set(unique, { judgeId: row.memberId, email, name: row.name || '', entryId: entry.id,
-      scores: [...row.scores], member: true, memberCreatedAt: row.memberCreatedAt });
+      scores: [...row.scores], member: true, memberCreatedAt: row.memberCreatedAt, updatedAt: row.updatedAt || null });
   }
   if (panel?.manualScores !== undefined && !Array.isArray(panel.manualScores)) issues.push('수동심사(엑셀) 기록 형식이 올바르지 않습니다.');
   const seenManual = new Set();
@@ -102,10 +121,17 @@ export function finalBallots(panel, entries) {
     seenManual.add(unique);
     ballots.set(unique, {
       judgeId, email: email || judgeId, name: String(row.judgeName || '수동 심사위원'),
-      entryId: entry.id, scores: [...row.scores], member: false, manual: true,
+      entryId: entry.id, scores: [...row.scores], member: false, manual: true, updatedAt: row.importedAt || null,
     });
   }
-  return { rows: [...ballots.values()], issues: [...new Set(issues)] };
+  const excluded = finalExclusions(panel);
+  const rows = [];
+  const excludedRows = [...finalistRows.values()];
+  for (const row of ballots.values()) {
+    if (excluded.has(String(row.email).toLowerCase())) excludedRows.push({ ...row, excluded: true });
+    else rows.push(row);
+  }
+  return { rows, excludedRows, issues: [...new Set(issues)] };
 }
 
 /** 관리자 전용 계산 결과. 운영 상태는 변경하지 않습니다. */
@@ -189,6 +215,7 @@ function fingerprint(state) {
   const ids = Array.isArray(panel?.entryIds) ? panel.entryIds : [];
   return JSON.stringify({
     status: panel?.status, entryIds: [...ids].sort(),
+    excludedJudges: [...finalExclusions(panel).keys()].sort(),
     judges: (Array.isArray(panel?.judges) ? panel.judges : []).map((judge) => ({ id: String(judge?.id || ''), email: normEmail(judge?.email) })).sort((a, b) => a.id.localeCompare(b.id)),
     scores: (Array.isArray(panel?.scores) ? panel.scores : []).map((row) => ({ judgeId: row?.judgeId, entryId: row?.entryId, scores: row?.scores }))
       .sort((a, b) => `${a.judgeId}:${a.entryId}`.localeCompare(`${b.judgeId}:${b.entryId}`)),
