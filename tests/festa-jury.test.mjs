@@ -1021,6 +1021,36 @@ await test('심사위원 등록 시 기관명 선택에 따라 해당 기관 심
   }
 });
 
+await test('본선 심사자별 현황은 성명 가나다순이고, 제외한 심사자는 집계·추가 평가에서 빠짐', async () => {
+  const f = await fixture();
+  await configure(f, 'final', f.entries.map((row) => row.id)); await open(f, 'final');
+  const callA = client(f.env); ok(await googleSignIn(callA, { email: 'ha@example.com', name: '하늘', institution: MOIS }));
+  const callB = client(f.env); ok(await googleSignIn(callB, { email: 'ga@example.com', name: '가람', institution: MOIS }));
+  const callC = client(f.env); ok(await googleSignIn(callC, { email: 'na@example.com', name: '나래', institution: MOIS }));
+  ok(await memberScore(callA, f.entries[0].id, [40, 30, 20, 10]));
+  ok(await memberScore(callB, f.entries[0].id, [10, 10, 10, 10]));
+  ok(await memberScore(callC, f.entries[1].id, [20, 20, 10, 5]));
+  ok(await memberScore(f.member, f.entries[1].id, [1, 1, 1, 1]), 403); // 본선 참가자
+  let panel = ok(await f.admin('/festa/jury/admin')).panels[2];
+  assert.deepEqual(panel.judgeRoster.map((p) => p.name), ['가람', '나래', '하늘']);
+  assert.deepEqual(panel.participants.map((p) => p.name), ['가람', '나래', '하늘']);
+  assert.equal(panel.results[0].scoreCount, 2);
+  ok(await f.member('/festa/jury/final-exclude', { key: 'ha@example.com', excluded: true }), 403);
+  ok(await f.admin('/festa/jury/final-exclude', { key: 'nobody@example.com', excluded: true }), 404);
+  panel = ok(await f.admin('/festa/jury/final-exclude', { key: 'HA@example.com', excluded: true, reason: '참석자' })).panel;
+  const ha = panel.judgeRoster.find((p) => p.key === 'ha@example.com');
+  assert.equal(ha.excluded, true); assert.equal(ha.reason, '참석자'); assert.equal(ha.scoredCount, 1);
+  assert.equal(panel.results[0].scoreCount, 1);
+  assert.equal(panel.results[0].average, 40);
+  assert.equal(panel.participants.some((p) => p.email === 'ha@example.com'), false);
+  ok(await memberScore(callA, f.entries[2].id), 403);
+  const view = ok(await callA('/festa/jury/member-final'));
+  assert.equal(view.excluded, true); assert.equal(view.entries.length, 0);
+  panel = ok(await f.admin('/festa/jury/final-exclude', { key: 'ha@example.com', excluded: false })).panel;
+  assert.equal(panel.results[0].scoreCount, 2);
+  ok(await memberScore(callA, f.entries[2].id));
+});
+
 Date.now = originalNow;
 console.log(`\nFesta jury: ${failures.length ? `${failures.length}건 실패` : '모든 검사 통과'}`);
 if (failures.length) process.exitCode = 1;
