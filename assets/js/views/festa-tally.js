@@ -651,6 +651,23 @@ function compareRankingRows(a, b) {
   return String(a.title || '').localeCompare(String(b.title || ''));
 }
 
+// 본선 최종 순위 자리: 1위 행안부 1위 · 2위 서부발전 1위 · 3위 행안부 2위 · 4위 행안부 3위 · 5위 서부발전 2위 · 6위 행안부 4위
+const FINAL_RANK_SLOTS = ['행정안전부', '한국서부발전', '행정안전부', '행정안전부', '한국서부발전', '행정안전부'];
+function slotOrder(rows) {
+  const queues = new Map([['행정안전부', []], ['한국서부발전', []]]);
+  const rest = [];
+  [...rows].sort(compareRankingRows).forEach((row) => (queues.get(row.institution) || rest).push(row));
+  const ordered = [];
+  for (const institution of FINAL_RANK_SLOTS) {
+    const own = queues.get(institution);
+    const other = [...queues.values()].find((list) => list !== own && list.length);
+    const next = own.length ? own.shift() : other?.shift();
+    if (next) ordered.push(next);
+  }
+  for (const list of queues.values()) ordered.push(...list);
+  return [...ordered, ...rest];
+}
+
 function buildFinalRankingRows(panel, targetEntries, cachedAwards) {
   const recipients = cachedAwards?.publication?.recipients || cachedAwards?.recipients || [];
   const awardByKey = new Map(recipients.map((rec) => [`${rec.name}::${rec.projectTitle}`, rec.awardName]));
@@ -667,6 +684,7 @@ function buildFinalRankingRows(panel, targetEntries, cachedAwards) {
       average: typeof row.average === 'number' && Number.isFinite(row.average) ? row.average : null,
       awardName: awardByKey.get(`${row.name}::${row.projectTitle}`) || '',
       projected: false,
+      rank: Number.isInteger(row.rank) ? row.rank : null,
     }));
   } else {
     rows = targetEntries.map((entry) => {
@@ -685,34 +703,19 @@ function buildFinalRankingRows(panel, targetEntries, cachedAwards) {
     }).sort(compareRankingRows);
   }
 
-  let prevAvg = null;
-  let rankNum = 0;
-  rows.forEach((row, idx) => {
-    if (row.average === null) { row.rank = null; return; }
-    if (row.average !== prevAvg) { rankNum = idx + 1; prevAvg = row.average; }
-    row.rank = rankNum;
-  });
+  // 서버 순위가 없을 때도 같은 규칙(기관별 순위를 정해진 자리에 배치)으로 순위를 매깁니다.
+  if (!rows.some((row) => Number.isInteger(row.rank))) {
+    rows = slotOrder(rows);
+    rows.forEach((row, idx) => { row.rank = row.average === null ? null : idx + 1; });
+  }
 
-  // 아직 미확정 상태이지만 점수가 있는 경우 기관별 2+1 규칙으로 예상 수상 구분 표시
+  // 아직 미확정 상태이지만 점수가 있는 경우 순위대로 예상 수상 구분 표시 (1위 최우수, 2·3위 우수, 4~6위 장려)
   if (!recipients.length && rows.length === 6 && rows.some((r) => r.average !== null)) {
-    const mois = rows.filter((r) => r.institution === '행정안전부').sort(compareRankingRows);
-    const iwest = rows.filter((r) => r.institution === '한국서부발전').sort(compareRankingRows);
-    if (mois.length >= 2 && iwest.length >= 1) {
-      const podium = [...mois.slice(0, 2), ...iwest.slice(0, 1)].sort(compareRankingRows);
-      const topIds = new Set(podium.map((r) => r.entryId));
-      podium.forEach((r, i) => {
-        if (r.average !== null) {
-          r.awardName = i === 0 ? '최우수상 (예상)' : '우수상 (예상)';
-          r.projected = true;
-        }
-      });
-      rows.filter((r) => !topIds.has(r.entryId)).forEach((r) => {
-        if (r.average !== null) {
-          r.awardName = '장려상 (예상)';
-          r.projected = true;
-        }
-      });
-    }
+    rows.forEach((r) => {
+      if (r.average === null || !r.rank) return;
+      r.awardName = r.rank === 1 ? '최우수상 (예상)' : r.rank <= 3 ? '우수상 (예상)' : '장려상 (예상)';
+      r.projected = true;
+    });
   }
   return { rows, recipients };
 }
@@ -954,7 +957,7 @@ export async function festaFinalTallyView(mount) {
           summaryLine: `본선 작품 ${targetEntries.length}건 · 평가 참여 ${rankSnapshot.participantCount}명 · 누적 평가 ${rankSnapshot.totalScores}건`,
           rows: rankSnapshot.rows,
           recipients: rankSnapshot.recipients,
-          note: '※ 선정 기준: 행정안전부 상위 2명·한국서부발전 상위 1명 중 평균 순 최우수상 1명·우수상 2명, 나머지 3명 장려상',
+          note: '※ 순위 기준: 1위 행안부 1위·2위 서부발전 1위·3위 행안부 2위·4위 행안부 3위·5위 서부발전 2위·6위 행안부 4위 (1위 최우수상, 2·3위 우수상, 4~6위 장려상)',
         }, '최종심사결과');
         toastOk('최종 심사 결과 PDF를 다운로드했습니다.');
       } catch (error) { toastErr(error.message); }

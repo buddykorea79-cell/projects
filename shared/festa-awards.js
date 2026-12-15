@@ -29,9 +29,25 @@ function tieGroupAt(rows, position, reason) {
   const group = rows.filter((row) => merit(row, boundary) === 0);
   return { reason, entryIds: group.map((row) => row.id) };
 }
-function safeCandidate(row) {
+// 본선 최종 순위: 기관별 순위를 정해진 자리에 배치합니다.
+// 1위 행안부 1위 · 2위 서부발전 1위 · 3위 행안부 2위 · 4위 행안부 3위 · 5위 서부발전 2위 · 6위 행안부 4위.
+// 한 기관 후보가 모자라면 그 자리는 다른 기관의 다음 순위자가 채웁니다.
+export const FINAL_RANK_SLOTS = ['행정안전부', '한국서부발전', '행정안전부', '행정안전부', '한국서부발전', '행정안전부'];
+export function slotOrder(byInstitution, rest = []) {
+  const queues = new Map(Object.entries(byInstitution).map(([key, rows]) => [key, [...rows]]));
+  const ordered = [];
+  for (const institution of FINAL_RANK_SLOTS) {
+    const own = queues.get(institution) || [];
+    const other = [...queues.entries()].find(([key, rows]) => key !== institution && rows.length)?.[1];
+    const next = own.length ? own.shift() : other?.shift();
+    if (next) ordered.push(next);
+  }
+  for (const rows of queues.values()) ordered.push(...rows);
+  return [...ordered, ...rest];
+}
+function safeCandidate(row, index) {
   return {
-    entryId: row.id, institution: row.institution, name: row.name, projectTitle: row.title,
+    rank: index + 1, entryId: row.id, institution: row.institution, name: row.name, projectTitle: row.title,
     average: row.count ? round(row.sum / row.count) : null,
     criterionAverages: row.count ? row.items.map((sum) => round(sum / row.count)) : null,
     ballotCount: row.count, eligibleCount: row.expected,
@@ -175,14 +191,15 @@ export function calculateAwards(state, suppliedOrder) {
     } else order = suppliedOrder;
   }
   const sort = (a, b) => merit(a, b) || (order.length ? order.indexOf(a.id) - order.indexOf(b.id) : a.id.localeCompare(b.id));
-  const ranking = [...candidates].sort(sort);
-  const base = {
-    ready: false, issues: [...new Set(issues)], ties: [], ranking: ranking.map(safeCandidate), recipients: [], tieOrder: order,
-    tieRule: '장관상은 행정안전부 상위 2명과 한국서부발전 상위 1명이며, 행정안전부 최고점자가 최우수상입니다. 총점 평균 → 문제 인식 평균 → 기능 구현 수준 평균 → 완성도 평균 → 확산 가능성 평균 순으로 비교하고, 모두 같아 수상 구분이 달라지는 경우 관리자가 동점 순서를 명시합니다.',
-  };
-  if (base.issues.length) return base;
   const mois = candidates.filter((row) => row.institution === '행정안전부').sort(sort);
   const iwest = candidates.filter((row) => row.institution === '한국서부발전').sort(sort);
+  const others = candidates.filter((row) => !['행정안전부', '한국서부발전'].includes(row.institution)).sort(sort);
+  const ranking = slotOrder({ '행정안전부': mois, '한국서부발전': iwest }, others);
+  const base = {
+    ready: false, issues: [...new Set(issues)], ties: [], ranking: ranking.map(safeCandidate), recipients: [], tieOrder: order,
+    tieRule: '최종 순위는 기관별 순위로 정합니다. 1위 행정안전부 1위, 2위 한국서부발전 1위, 3위 행정안전부 2위, 4위 행정안전부 3위, 5위 한국서부발전 2위, 6위 행정안전부 4위입니다. 1위는 최우수상, 2·3위는 우수상(행정안전부 장관상), 4~6위는 장려상입니다. 기관 안의 순위는 총점 평균 → 문제 인식 평균 → 기능 구현 수준 평균 → 완성도 평균 → 확산 가능성 평균 순으로 비교하고, 모두 같으면 관리자가 동점 순서를 명시합니다.',
+  };
+  if (base.issues.length) return base;
   const quotaTies = [
     tieGroupAt(mois, 1, '행정안전부 상위 2명 선정'),
     tieGroupAt(iwest, 0, '한국서부발전 상위 1명 선정'),
@@ -195,18 +212,25 @@ export function calculateAwards(state, suppliedOrder) {
   // 장관상: 행정안전부 상위 2명 + 한국서부발전 상위 1명. 최우수상은 행정안전부 최고점자입니다.
   const podium = [...mois.slice(0, 2), ...iwest.slice(0, 1)];
   const grandTie = tieGroupAt(mois, 0, '최우수상(행정안전부 최고점) 결정');
-  const ties = [...quotaTies, ...(grandTie ? [grandTie] : [])];
+  // 수상 구분은 바뀌지 않고 순위 표시만 달라지는 완전동점(행안부 3·4위, 서부발전 2위 경계)은 안내만 합니다.
+  const rankTies = [
+    tieGroupAt(mois, 2, '행정안전부 3위·4위 순위'),
+    tieGroupAt(iwest, 1, '한국서부발전 2위 순위'),
+  ].filter((tie) => tie && !quotaTies.some((other) => other.entryIds.join() === tie.entryIds.join()));
+  const ties = [...quotaTies, ...(grandTie ? [grandTie] : []), ...rankTies];
   if (!order.length && grandTie) {
     base.ties = ties;
     base.issues = ['최우수상 결정에 영향을 주는 완전동점이 있습니다. 동점 순서를 명시해 주세요.'];
     return base;
   }
   const topIds = new Set(podium.map((row) => row.id));
-  const remaining = ranking.filter((row) => !topIds.has(row.id));
-  return { ...base, ready: true, ties,
-    recipients: [recipient(podium[0], 'grand'), ...podium.slice(1).sort(sort).map((row) => recipient(row, 'excellence')),
-      ...remaining.map((row) => recipient(row, 'encouragement'))],
-  };
+  // 자리 배치 결과의 1~3위가 장관상 대상(행정안전부 상위 2 + 한국서부발전 상위 1)과 같은지 확인합니다.
+  if (ranking.length !== 6 || ranking[0] !== mois[0] || !ranking.slice(0, 3).every((row) => topIds.has(row.id))) {
+    base.issues = ['기관별 순위 배치와 장관상 대상이 맞지 않습니다. 본선 작품의 기관 구성을 확인해 주세요.'];
+    return base;
+  }
+  const awardOf = (index) => (index === 0 ? 'grand' : index < 3 ? 'excellence' : 'encouragement');
+  return { ...base, ready: true, ties, recipients: ranking.map((row, index) => recipient(row, awardOf(index))) };
 }
 
 // 자격 증명 갱신·만료는 고정 심사위원 배정이나 점수 순위를 바꾸지 않습니다.

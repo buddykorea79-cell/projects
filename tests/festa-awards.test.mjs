@@ -197,6 +197,22 @@ await test('최우수(행정안전부 1위) 결정 완전동점도 명시 순서
   assert.equal(result.ready, true);
   assert.equal(result.recipients[0].name, '박나래', '같은90점이면 문제인식40점이39점보다 우선');
 });
+await test('본선 순위는 기관별 자리 배치: 1행안1 2서부1 3행안2 4행안3 5서부2 6행안4', () => {
+  // 행정안전부 4명 + 한국서부발전 2명. 서부발전 2위가 행안부 2위보다 점수가 높아도 자리는 고정입니다.
+  const state = fixture();
+  const inst = ['행정안전부', '행정안전부', '행정안전부', '행정안전부', '한국서부발전', '한국서부발전'];
+  const totals = [70, 88, 60, 75, 95, 90];
+  state.entries.forEach((entry, i) => { entry.institution = inst[i]; entry.author.institution = inst[i]; });
+  state.juryPanels.final.scores.forEach((row, i) => { row.scores = scoreOf(totals[i]); });
+  const result = calculateAwards(state);
+  assert.equal(result.ready, true, result.issues.join(' '));
+  assert.deepEqual(result.ranking.map((row) => [row.rank, row.institution, row.average]), [
+    [1, '행정안전부', 88], [2, '한국서부발전', 95], [3, '행정안전부', 75],
+    [4, '행정안전부', 70], [5, '한국서부발전', 90], [6, '행정안전부', 60],
+  ]);
+  assert.deepEqual(result.recipients.map((row) => row.name), ['이바다', '최가람', '정다온', '김하늘', '한여울', '박나래']);
+  assert.deepEqual(result.recipients.map((row) => row.award), ['grand', 'excellence', 'excellence', 'encouragement', 'encouragement', 'encouragement']);
+});
 await test('동점순서로 더 높은 실제 평균을 뒤집을 수 없고 잘못된 후보순서는 거절', () => {
   const state = fixture();
   const reversed = [...state.juryPanels.final.entryIds].reverse();

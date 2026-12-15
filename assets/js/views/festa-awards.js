@@ -456,13 +456,13 @@ export async function festaAwardsAdminView(mount, { runId } = {}) {
     root.innerHTML = `<div class="row">${paths.rehearsal ? `<a class="btn btn--outline" href="#/admin/festa">접수 현황</a><a class="btn btn--outline" href="${attr(paths.manage)}">테스트 회차 관리</a>` : ''}<button class="btn btn--primary" type="button" data-testid="awards-pdf-download" ${plan.ranking?.length ? '' : 'disabled'}>📄 최종 심사 결과 PDF 다운로드</button><button class="btn btn--quiet" data-testid="awards-refresh">다시 검토</button></div>
       ${plan.published ? `<p class="notice notice--info">${paths.rehearsal ? '테스트 회차 수상 결과를 확정했습니다.' : '수상 결과를 공개했습니다. 아래 [수상작 발표 시작] 버튼을 누르면 장려상(3)·우수상(2)·최우수상(1)을 하나씩 클릭해 폭죽과 함께 전체화면으로 발표할 수 있습니다.'}</p><div class="row"><a class="btn btn--festa" href="${attr(paths.results)}" data-testid="awards-present-link">🎆 수상작 발표 시작</a><a class="btn btn--outline" href="${attr(paths.list)}" data-testid="awards-public-link">전체 수상자 보기</a></div>` : ''}
       <section class="card"><h2 class="page-title" style="font-size:2.2rem">선정 기준</h2>
-        <p>행정안전부 상위 2명과 한국서부발전 상위 1명을 선정하고, 이 세 명의 최종 심사 평균 순으로 최우수상 1명과 우수상 2명을 결정합니다. 나머지 세 명은 장려상입니다.</p>
+        <p>최종 순위는 기관별 순위로 정합니다. 1위 행정안전부 1위, 2위 한국서부발전 1위, 3위 행정안전부 2위, 4위 행정안전부 3위, 5위 한국서부발전 2위, 6위 행정안전부 4위입니다. 1위는 최우수상, 2·3위는 우수상, 4~6위는 장려상입니다.</p>
         <p class="field__hint" style="margin-top:var(--space-2)">장려상 3명(한국서부발전 사장상 · 30만원 상당) · 우수상 2명(행정안전부 장관상 · 30만원 상당) · 최우수상 1명(행정안전부 장관상 · 50만원 상당)</p>
         <p class="field__hint" style="margin-top:var(--space-2)">${esc(plan.tieRule)}</p></section>
       ${plan.issues.length ? `<section class="notice notice--warn" data-testid="awards-issues"><div><strong>공개 전에 확인해 주세요</strong><ul style="padding-left:2rem;list-style:disc">${plan.issues.map((issue) => `<li>${esc(issue)}</li>`).join('')}</ul></div></section>` : '<p class="notice notice--info" data-testid="awards-ready">최종 심사가 완료되어 수상 결과를 공개할 수 있습니다.</p>'}
       <section class="card"><h2 class="page-title" style="font-size:2.2rem">최종 심사 검토 · 관리자 전용</h2><p class="field__hint">아래 평균과 심사 완료 수는 공개 발표 화면에 표시되지 않습니다.</p>
-        <div class="table-wrap" style="margin-top:var(--space-3)"><table class="table" data-testid="awards-ranking"><thead><tr><th>기관</th><th>성명 · 작품</th><th>최종 평균</th><th>문항별 평균</th><th>심사 완료</th></tr></thead><tbody>
-          ${plan.ranking.map((row) => `<tr><td>${esc(row.institution)}</td><td><strong>${esc(row.name)}</strong><br>${esc(row.projectTitle)}</td><td>${row.average === null ? '—' : esc(row.average)}</td><td>${row.criterionAverages ? row.criterionAverages.map(esc).join(' / ') : '—'}</td><td>${esc(row.ballotCount)}건</td></tr>`).join('')}
+        <div class="table-wrap" style="margin-top:var(--space-3)"><table class="table" data-testid="awards-ranking"><thead><tr><th>순위</th><th>기관</th><th>성명 · 작품</th><th>최종 평균</th><th>문항별 평균</th><th>심사 완료</th></tr></thead><tbody>
+          ${plan.ranking.map((row, idx) => `<tr><td>${esc(row.rank ?? idx + 1)}위</td><td>${esc(row.institution)}</td><td><strong>${esc(row.name)}</strong><br>${esc(row.projectTitle)}</td><td>${row.average === null ? '—' : esc(row.average)}</td><td>${row.criterionAverages ? row.criterionAverages.map(esc).join(' / ') : '—'}</td><td>${esc(row.ballotCount)}건</td></tr>`).join('')}
         </tbody></table></div></section>
       ${plan.ties.length ? `<section class="card"><h2 class="page-title" style="font-size:2.2rem">완전동점 순서 확인</h2><p>총점과 네 문항 평균이 모두 같은 경우에만 적용됩니다. 점수가 다른 후보의 순위는 바뀌지 않습니다.</p>
         <ul class="field__hint" style="margin-block:var(--space-3)">${plan.ties.map((tie) => `<li>${esc(tie.reason)}: ${tie.entryIds.map((id) => esc(plan.ranking.find((row) => row.entryId === id)?.name || '')).join(' · ')}</li>`).join('')}</ul>
@@ -480,7 +480,7 @@ export async function festaAwardsAdminView(mount, { runId } = {}) {
         const recipients = plan.publication?.recipients || plan.recipients || [];
         const awardMap = new Map(recipients.map((r) => [`${r.name}::${r.projectTitle}`, r.awardName]));
         const rows = (plan.ranking || []).map((row, idx) => ({
-          rank: row.average !== null ? idx + 1 : null,
+          rank: row.average !== null ? (row.rank ?? idx + 1) : null,
           institution: row.institution,
           title: row.projectTitle,
           authorName: row.name,
