@@ -490,6 +490,28 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .table tbody tr:hover { background: var(--gold-lightest); }
 .table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 
+/* 프레임에 맞추는 표 — 가로 스크롤로 오른쪽이 잘리지 않게, 칸 안에서 줄을 바꿔 화면 폭 안에 다 보여 줍니다.
+   (회원 관리 목록) 좁은 화면에서는 한 사람씩 카드로 쌓습니다. */
+.wrap--wide { max-width: 1440px; }
+.tablewrap--fit { overflow-x: visible; }
+.table--fit { min-width: 0; }
+.table--fit th, .table--fit td { padding: 12px 10px; }
+.table--fit td { overflow-wrap: anywhere; word-break: keep-all; }
+.table--fit td.nowrap { white-space: nowrap; }
+.table--fit a[href^="mailto:"], .table--fit code { word-break: break-all; }
+.table--fit .cell-actions { white-space: normal; min-width: 9em; }
+.table--fit .cell-actions .btn { margin: 2px 0; }
+@media (max-width: 900px) {
+  .table--fit thead { display: none; }
+  .table--fit, .table--fit tbody, .table--fit tr, .table--fit td { display: block; width: 100%; }
+  .table--fit tr { border-bottom: 1px solid var(--hairline); padding: 8px 0; }
+  .table--fit td { border-bottom: 0; padding: 4px 14px; display: flex; gap: 10px; }
+  .table--fit td::before { content: attr(data-label); flex: 0 0 7.2em; color: var(--text-black-mute); font-weight: 600; }
+  .table--fit td[data-label=""]::before { display: none; }
+  .table--fit td.nowrap { white-space: normal; }
+  .table--fit td.cell-actions { flex-wrap: wrap; min-width: 0; }
+}
+
 /* --------------------------------------------------------------- misc UI -- */
 .page-head { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; justify-content: space-between; margin-bottom: var(--space-4); }
 .page-title { font-size: 2.4rem; font-weight: 600; color: var(--sb-green); }

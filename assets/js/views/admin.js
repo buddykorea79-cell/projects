@@ -1224,7 +1224,7 @@ function parseInviteLines(raw) {
 export async function membersView(mount) {
   mount.innerHTML = `
     <section class="section">
-      <div class="wrap">
+      <div class="wrap wrap--wide">
         <p class="crumb"><a href="#/admin">관리자</a><span>/</span>회원</p>
         <div class="page-head">
           <div>
@@ -1363,8 +1363,8 @@ export async function membersView(mount) {
     const hasLegacyCandidates = all.some((x) => !x.googleLinked);
 
     rowsEl.innerHTML = `
-      <div class="tablewrap">
-        <table class="table">
+      <div class="tablewrap tablewrap--fit">
+        <table class="table table--fit">
           <thead><tr><th>소속 (기관명)</th><th>성명</th><th>이메일</th><th>권한</th><th>상태</th>
                      <th>등록일</th><th>최근 로그인</th><th></th></tr></thead>
           <tbody>
@@ -1392,13 +1392,13 @@ export async function membersView(mount) {
               const canLinkDirect = Boolean(legacyEmail && legacyMatch && !legacyMatch.googleLinked);
               return `
               <tr class="${st === 'blocked' ? 'is-blocked' : ''}">
-                <td>${esc(m.institution || '—')}</td>
-                <td>${esc(m.name || '—')}</td>
-                <td>
+                <td data-label="소속">${esc(m.institution || '—')}</td>
+                <td data-label="성명" class="nowrap">${esc(m.name || '—')}</td>
+                <td data-label="이메일">
                   <a href="mailto:${attr(m.email)}">${esc(m.email)}</a>
                   ${linkInfo}
                 </td>
-                <td>${self || st === 'pending'
+                <td data-label="권한">${self || st === 'pending'
                   ? `<span class="badge ${m.role === 'admin' ? 'badge--gold' : 'badge--soft'}">${esc(ROLE_LABEL[normRole(m.role)])}</span>`
                   : `<select class="select select--sm" data-rolepick="${attr(m.email)}"
                              aria-label="${attr(m.name || m.email)} 권한">
@@ -1410,10 +1410,10 @@ export async function membersView(mount) {
                       </optgroup>
                       <option value="admin" ${normRole(m.role) === 'admin' ? 'selected' : ''}>관리자</option>
                     </select>`}</td>
-                <td>${statusBadge}</td>
-                <td>${esc(fmtDate(m.createdAt))}</td>
-                <td>${esc(m.lastLoginAt ? fmtDate(m.lastLoginAt, true) : (st === 'active' ? '로그인 전' : '—'))}</td>
-                <td style="white-space:nowrap">
+                <td data-label="상태">${statusBadge}</td>
+                <td data-label="등록일" class="nowrap">${esc(fmtDate(m.createdAt))}</td>
+                <td data-label="최근 로그인">${esc(m.lastLoginAt ? fmtDate(m.lastLoginAt, true) : (st === 'active' ? '로그인 전' : '—'))}</td>
+                <td data-label="" class="cell-actions">
                   ${self ? '<span style="color:var(--text-black-mute);font-size:1.3rem">본인</span>'
                     : st === 'pending' ? `
                       ${canLinkDirect ? `
