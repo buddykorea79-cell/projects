@@ -47,7 +47,7 @@ export function slotOrder(byInstitution, rest = []) {
 }
 function safeCandidate(row, index) {
   return {
-    rank: index + 1, entryId: row.id, institution: row.institution, name: row.name, projectTitle: row.title,
+    rank: row.count ? index + 1 : null, entryId: row.id, institution: row.institution, name: row.name, projectTitle: row.title,
     average: row.count ? round(row.sum / row.count) : null,
     criterionAverages: row.count ? row.items.map((sum) => round(sum / row.count)) : null,
     ballotCount: row.count, eligibleCount: row.expected,
@@ -191,9 +191,12 @@ export function calculateAwards(state, suppliedOrder) {
     } else order = suppliedOrder;
   }
   const sort = (a, b) => merit(a, b) || (order.length ? order.indexOf(a.id) - order.indexOf(b.id) : a.id.localeCompare(b.id));
-  const mois = candidates.filter((row) => row.institution === '행정안전부').sort(sort);
-  const iwest = candidates.filter((row) => row.institution === '한국서부발전').sort(sort);
-  const others = candidates.filter((row) => !['행정안전부', '한국서부발전'].includes(row.institution)).sort(sort);
+  // 유효 평가가 없는 작품은 순위를 받지 않고 맨 뒤에 둡니다(순위 '—').
+  const scored = candidates.filter((row) => row.count > 0);
+  const mois = scored.filter((row) => row.institution === '행정안전부').sort(sort);
+  const iwest = scored.filter((row) => row.institution === '한국서부발전').sort(sort);
+  const others = [...scored.filter((row) => !['행정안전부', '한국서부발전'].includes(row.institution)).sort(sort),
+    ...candidates.filter((row) => row.count === 0)];
   const ranking = slotOrder({ '행정안전부': mois, '한국서부발전': iwest }, others);
   const base = {
     ready: false, issues: [...new Set(issues)], ties: [], ranking: ranking.map(safeCandidate), recipients: [], tieOrder: order,

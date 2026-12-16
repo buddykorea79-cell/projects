@@ -656,7 +656,8 @@ const FINAL_RANK_SLOTS = ['행정안전부', '한국서부발전', '행정안전
 function slotOrder(rows) {
   const queues = new Map([['행정안전부', []], ['한국서부발전', []]]);
   const rest = [];
-  [...rows].sort(compareRankingRows).forEach((row) => (queues.get(row.institution) || rest).push(row));
+  const unscored = rows.filter((row) => row.average === null);
+  rows.filter((row) => row.average !== null).sort(compareRankingRows).forEach((row) => (queues.get(row.institution) || rest).push(row));
   const ordered = [];
   for (const institution of FINAL_RANK_SLOTS) {
     const own = queues.get(institution);
@@ -665,7 +666,7 @@ function slotOrder(rows) {
     if (next) ordered.push(next);
   }
   for (const list of queues.values()) ordered.push(...list);
-  return [...ordered, ...rest];
+  return [...ordered, ...rest, ...unscored];
 }
 
 function buildFinalRankingRows(panel, targetEntries, cachedAwards) {
@@ -684,7 +685,7 @@ function buildFinalRankingRows(panel, targetEntries, cachedAwards) {
       average: typeof row.average === 'number' && Number.isFinite(row.average) ? row.average : null,
       awardName: awardByKey.get(`${row.name}::${row.projectTitle}`) || '',
       projected: false,
-      rank: Number.isInteger(row.rank) ? row.rank : null,
+      rank: Number.isInteger(row.rank) && typeof row.average === 'number' ? row.rank : null,
     }));
   } else {
     rows = targetEntries.map((entry) => {
