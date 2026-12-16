@@ -213,6 +213,18 @@ await test('본선 순위는 기관별 자리 배치: 1행안1 2서부1 3행안2
   assert.deepEqual(result.recipients.map((row) => row.name), ['이바다', '최가람', '정다온', '김하늘', '한여울', '박나래']);
   assert.deepEqual(result.recipients.map((row) => row.award), ['grand', 'excellence', 'excellence', 'encouragement', 'encouragement', 'encouragement']);
 });
+await test('유효 평가가 없는 작품은 순위를 받지 않음(—)', () => {
+  const state = fixture();
+  state.juryPanels.final.scores = state.juryPanels.final.scores.filter((row) => row.entryId !== 'fe_final_3');
+  const result = calculateAwards(state);
+  assert.equal(result.ready, false);
+  const unscored = result.ranking.find((row) => row.entryId === 'fe_final_3');
+  assert.equal(unscored.rank, null);
+  assert.equal(unscored.average, null);
+  assert.equal(result.ranking.at(-1).entryId, 'fe_final_3', '점수 없는 작품은 맨 뒤');
+  assert.deepEqual(result.ranking.slice(0, 5).map((row) => row.rank), [1, 2, 3, 4, 5]);
+  assert.equal(result.ranking[0].name, '김하늘', '남은 행정안전부 최고점이 1위');
+});
 await test('동점순서로 더 높은 실제 평균을 뒤집을 수 없고 잘못된 후보순서는 거절', () => {
   const state = fixture();
   const reversed = [...state.juryPanels.final.entryIds].reverse();
